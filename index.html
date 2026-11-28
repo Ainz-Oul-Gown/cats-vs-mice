@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>WebGL Башенки</title>
+    <link rel="stylesheet" href="css/style.css">
+    <!-- Библиотека gl-matrix -->
+    <script src="gl-matrix-min.js"></script>
+    <!-- SDK Яндекс Игр -->
+    <script src="https://yandex.ru/games/sdk/v2"></script>
+</head>
+<body>
+<!-- ========= ГЛАВНОЕ МЕНЮ ========= -->
+<div id="main-menu" class="menu-screen visible">
+    <button id="start-new-game-button">Новая игра</button>
+    <button id="continue-game-button" class="hidden">Продолжить</button>
+    <button id="level-select-button">Выбрать уровень</button>
+    <button id="settings-button">Настройки</button>
+</div>
+
+<!-- ========= ЭКРАН ВЫБОРА УРОВНЯ ========= -->
+<div id="level-select-screen" class="menu-screen hidden">
+    <h2>Выбор уровня</h2>
+    <div id="level-grid">
+        <!-- Уровни генерируются JS -->
+    </div>
+    <button id="level-select-back-button">Назад</button>
+</div>
+
+<!-- ========= ОКНО НАСТРОЕК (ОВЕРЛЕЙ) ========= -->
+<div id="settings-overlay" class="overlay hidden">
+    <div class="overlay-content settings-content">
+        <button id="settings-overlay-close-button" class="overlay-close-button" title="Закрыть настройки">×</button>
+        <h2>Настройки</h2>
+        <div class="settings-container">
+            <!-- Левая колонка: Звук -->
+            <div class="settings-column" id="settings-audio">
+                <h3>Звук</h3>
+                <div class="setting-item">
+                    <label for="volume-master">Общая громкость:</label>
+                    <input type="range" id="volume-master" name="volume-master" min="0" max="1" step="0.01" value="0.8">
+                    <span id="volume-master-value">80%</span>
+                </div>
+                <div class="setting-item">
+                    <label for="volume-music">Музыка:</label>
+                    <input type="range" id="volume-music" name="volume-music" min="0" max="1" step="0.01" value="0.6">
+                    <span id="volume-music-value">60%</span>
+                </div>
+                <div class="setting-item">
+                    <label for="volume-sfx">Эффекты:</label>
+                    <input type="range" id="volume-sfx" name="volume-sfx" min="0" max="1" step="0.01" value="0.9">
+                    <span id="volume-sfx-value">90%</span>
+                </div>
+                <button id="mute-toggle-button">Выкл. звук</button>
+            </div>
+            <!-- Правая колонка: Графика -->
+            <div class="settings-column" id="settings-graphics">
+                <h3>Графика</h3>
+                <div class="setting-item">
+                    <label for="quality-toggle">Качество:</label>
+                    <select id="quality-toggle" name="quality">
+                        <option value="high" selected>Высокое</option>
+                        <option value="low">Низкое</option>
+                    </select>
+                </div>
+                <!-- ЭЛЕМЕНТ ДЛЯ FPS с кастомным чекбоксом -->
+                <div class="setting-item setting-item-checkbox">
+                    <label for="show-fps-toggle">Показывать FPS:</label>
+                    <input type="checkbox" id="show-fps-toggle" name="show-fps">
+                    <span class="custom-checkbox-display"
+                          onclick="this.previousElementSibling.click();"></span>
+                </div>
+                <div class="setting-item setting-item-checkbox">
+                    <label for="pause-anim-toggle">Анимация на паузе:</label>
+                    <input type="checkbox" id="pause-anim-toggle" name="pause-anim">
+                    <span class="custom-checkbox-display"
+                          onclick="this.previousElementSibling.click();"></span>
+                </div>
+                <!-- Добавь другие настройки графики -->
+            </div>
+        </div>
+    </div>
+</div>
+<!-- ========= КОНЕЦ ОКНА НАСТРОЕК ========= -->
+
+<!-- ========= ИГРОВОЙ КОНТЕЙНЕР (изначально скрыт) ========= -->
+<div id="game-container" class="hidden">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- VVV Новая панель выбора башен VVV -->
+    <div id="tower-selection-panel">
+        <div id="tower-list">
+            <!-- Кнопки башен будут добавлены сюда динамически -->
+            <p>Загрузка башен...</p>
+        </div>
+    </div>
+    <button id="toggle-tower-panel-button" class="ui-button toggle-panel-button" title="Показать/скрыть башни">
+        < <!-- Или иконка FontAwesome, SVG и т.д. -->
+    </button>
+    <!-- Игровой UI (Новая структура с общим контейнером) -->
+    <div id="ui-layer">
+        <div class="ui-top-container"> <!-- Общий контейнер -->
+
+            <!-- Левый элемент: FPS -->
+            <div class="ui-top-left">
+                <span class="ui-label">FPS: <span id="ui-fps">0.0</span></span>
+            </div>
+
+            <!-- Центральные элементы: Статистика -->
+            <div id="ui-center-stats">
+                <span class="ui-label">Ресурсы: <span id="ui-resources">100</span></span>
+                <span class="ui-label">Здоровье: <span id="ui-health">20</span></span>
+                <span class="ui-label"><span id="ui-wave-info">Ожидание...</span></span>
+            </div>
+
+            <!-- Правые элементы: Управление -->
+            <div class="ui-controls">
+                <button id="ui-pause-button" title="Пауза/Продолжить (Пробел)">⏸️</button>
+                <button id="ui-speed-1x" class="speed-button active" title="Скорость 1x (1)">1x</button>
+                <button id="ui-speed-2x" class="speed-button" title="Скорость 2x (2)">2x</button>
+                <button id="ui-speed-3x" class="speed-button" title="Скорость 3x (3)">3x</button>
+                <button id="ui-open-pause-menu-button" title="Меню паузы (Esc)">Меню</button>
+            </div>
+
+        </div> <!-- Конец общего контейнера -->
+
+
+
+    </div>
+    <!-- Внутриигровое меню паузы -->
+    <div id="in-game-pause-menu" class="hidden">
+        <h2>Пауза</h2>
+        <button id="resume-game-button">Вернуться в игру</button>
+        <button id="in-game-settings-button">Настройки</button>
+        <button id="exit-to-main-menu-button">Главное меню</button>
+    </div>
+</div>
+
+<!-- ========= ЗАГРУЗЧИК И ПРОЧЕЕ ========= -->
+<div id="loading-overlay">Загрузка...</div>
+
+<!-- ========= ЭКРАН ПОБЕДЫ (ОВЕРЛЕЙ) ========= -->
+<div id="win-screen" class="game-end-overlay hidden">
+    <div class="overlay-content">
+        <h2>Победа!</h2>
+        <p>Уровень пройден!</p>
+        <!-- Здесь можно добавить показ звезд или счета -->
+        <div class="button-container">
+            <button id="win-retry-button">Ещё раз</button>
+            <button id="win-next-level-button">Следующий</button>
+            <button id="win-main-menu-button">В меню</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========= ЭКРАН ПОРАЖЕНИЯ (ОВЕРЛЕЙ) ========= -->
+<div id="lose-screen" class="game-end-overlay hidden">
+    <div class="overlay-content">
+        <h2>Поражение</h2>
+        <p>Здоровье базы иссякло.</p>
+        <div class="button-container">
+            <button id="lose-retry-button">Ещё раз</button>
+            <button id="lose-revive-button" disabled title="Скоро!">Возродиться</button> <!-- Пока неактивна -->
+            <button id="lose-main-menu-button">В меню</button>
+        </div>
+    </div>
+</div>
+
+<!-- Подключение скриптов игры (в правильном порядке) -->
+<script src="gl-matrix-min.js"></script>
+<script src="https://yandex.ru/games/sdk/v2"></script>
+<script src="js/path.js"></script>
+<script src="js/projectile.js"></script>
+<script src="js/mouse.js"></script>
+<script src="js/tower.js"></script>
+<script src="js/WaveManager.js"></script>
+<script src="js/GameRenderer.js"></script>
+<script src="js/game.js"></script>
+<!-- <script src="js/AudioManager.js"></script> -->
+<script src="js/main.js"></script> <!-- main.js идет последним -->
+
+</body>
+</html>

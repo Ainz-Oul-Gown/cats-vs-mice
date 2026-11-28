@@ -2216,3 +2216,49 @@ input, textarea, select {
 .shop-item.unlocked:hover {
      transform: none; /* Убираем эффект подпрыгивания */
 }
+
+/* --- Усиленная мобильная адаптация внутриигрового HUD и селекторов --- */
+@media (max-width: 768px) {
+    #game-container {
+        overflow: hidden;
+    }
+    .ui-top-container {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 4px 8px;
+        padding: 4px 6px;
+        box-sizing: border-box;
+    }
+    .ui-top-left,
+    .ui-controls {
+        top: 0;
+    }
+    #ui-center-stats {
+        order: 3;
+        width: 100%;
+        min-width: 0;
+        padding: 4px 8px;
+        gap: 6px 12px;
+        font-size: 0.78rem;
+        border-radius: 6px;
+        box-sizing: border-box;
+    }
+    .setting-item select {
+        font-size: 16px;
+    }
+}
+
+@media (max-width: 600px) {
+    #tower-selection-panel {
+        width: min(140px, 40vw);
+        max-width: min(140px, 40vw);
+        top: 76px;
+        box-sizing: border-box;
+    }
+    .toggle-panel-button {
+        right: min(140px, 40vw);
+    }
+    #tower-selection-panel.panel-hidden + .toggle-panel-button {
+        right: 0;
+    }
+}

@@ -84,3 +84,9 @@ test('mouse.js configures multi-frame spritesheet animation', () => {
   assert.match(mouseJs, /framesPerDirection/);
   assert.match(mouseJs, /updateAnimationDirection/);
 });
+
+test('css/style.css contains mobile HUD wrapping and 16px select rules', () => {
+  const css = readText('css/style.css');
+  assert.match(css, /\.ui-top-container[\s\S]*flex-wrap:\s*wrap/);
+  assert.match(css, /\.setting-item select[\s\S]*font-size:\s*16px/);
+});

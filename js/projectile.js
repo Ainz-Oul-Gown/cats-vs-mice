@@ -16,10 +16,18 @@
          * @param {number} [aoeDamage=0] - Урон в AoE радиусе.
          * @param {number} [slowFactor=0] - Фактор замедления (0 до 1).
          * @param {number} [slowDuration=0] - Длительность замедления (сек).
+         * @param {number} [stunFactor=0] - Фактор стана (замедления).
+         * @param {number} [stunDuration=0] - Длительность стана (сек).
+         * @param {boolean} [isCrit=false] - Был ли выстрел критическим.
+         * @param {boolean} [isIceEffect=false] - Является ли это ледяным эффектом.
          */
         constructor(startWorldX, startWorldY, target, damage, speed,
                     colorRGBA = [1.0, 1.0, 0.0, 1.0], baseSize = 4,
-                    aoeRadius = 0, aoeDamage = 0, slowFactor = 0, slowDuration = 0) { // <-- Новые параметры
+                    aoeRadius = 0, aoeDamage = 0,
+                    slowFactor = 0, slowDuration = 0,
+                    stunFactor = 0, stunDuration = 0,
+                    isCrit = false, isIceEffect = false // <<< Параметры добавлены
+        ) {
             this.worldX = startWorldX;
             this.worldY = startWorldY;
             this.target = target;
@@ -28,50 +36,46 @@
             this.colorRGBA = colorRGBA;
             this.baseSize = baseSize;
 
-            // --- Сохраняем доп. параметры ---
+            // Сохраняем доп. параметры
             this.aoeRadius = aoeRadius;
             this.aoeDamage = aoeDamage;
             this.slowFactor = slowFactor;
             this.slowDuration = slowDuration;
-            // ------------------------------
+            this.stunFactor = stunFactor;
+            this.stunDuration = stunDuration;
+            this.isCrit = isCrit;
+            this.isIceEffect = isIceEffect; // <<< Сохраняем флаг
 
-            this.isActive = true; // Флаг активности (внутренний)
+            this.isActive = true; // Флаг активности
 
             this.velocityX = 0;
             this.velocityY = 0;
-            // --- VVV ИЗМЕНЕННАЯ ЛОГИКА НАПРАВЛЕНИЯ/АКТИВАЦИИ VVV ---
-            if (target?.isActive) { // Проверяем, что цель есть И она активна
-                // Цель валидна, рассчитываем начальную скорость к ней
-                this.updateVelocityTowardsTarget(); // Используем существующий метод
-                // Дополнительная проверка на случай, если updateVelocity не сработал (дистанция 0)
+
+            // Логика определения начальной скорости / деактивации
+            if (target?.isActive) {
+                this.updateVelocityTowardsTarget();
                 if (this.velocityX === 0 && this.velocityY === 0) {
-                    console.warn("Projectile velocity is zero after initial calculation (target likely at same position). Deactivating.");
+                    // console.warn("Projectile velocity is zero after initial calculation. Deactivating."); // Можно раскомментировать для отладки
                     this.isActive = false;
                 }
             } else {
-                // Цели нет ИЛИ она неактивна ПРИ СОЗДАНИИ снаряда
-                if (target) { // Цель была передана, но она неактивна
-                    console.warn(`Projectile created targeting an inactive unit (Type: ${target.constructor.name}). Deactivating projectile.`);
-                } else { // Цель вообще не была передана (null/undefined)
-                    console.warn("Projectile created without a target. Deactivating projectile.");
-                }
-                this.isActive = false; // <-- ГЛАВНОЕ: Деактивируем снаряд сразу
-                // Скорость оставляем 0, т.к. он неактивен
+                // if (target) console.warn(`Projectile created targeting an inactive unit. Deactivating.`);
+                // else console.warn("Projectile created without a target. Deactivating.");
+                this.isActive = false;
                 this.velocityX = 0;
                 this.velocityY = 0;
             }
-            // --- ^^^ ---
+            // Лог для отладки передачи флага льда
+            // if(this.isIceEffect) console.log("Projectile Constructor: isIceEffect =", this.isIceEffect);
         }
 
 
         /**
          * Обновляет вектор скорости по направлению к текущей цели.
-         * Вызывается, если цель еще жива.
          */
         updateVelocityTowardsTarget() {
             if (!this.target || !this.target.isActive) {
-                // Цель потеряна - снаряд летит прямолинейно дальше
-                // VelocityX и VelocityY не меняются
+                // Цель потеряна - летим прямо
                 return;
             }
 
@@ -79,11 +83,11 @@
             const dy = this.target.worldY - this.worldY;
             const distance = Math.sqrt(dx * dx + dy * dy);
 
-            if (distance > 0.1) { // Небольшой порог, чтобы избежать деления на ноль
+            if (distance > 0.1) {
                 this.velocityX = (dx / distance) * this.speed;
                 this.velocityY = (dy / distance) * this.speed;
             } else if (distance > 0) {
-                // Очень близко - нацеливаемся точно, но скорость может быть большой
+                // Очень близко
                 this.velocityX = (dx / distance) * this.speed;
                 this.velocityY = (dy / distance) * this.speed;
             }
@@ -99,69 +103,67 @@
          * @returns {boolean | object} - false (активен), true (уничтожен без AoE), object (уничтожен с AoE/Hit).
          */
         update(deltaTime, mapWidthPx, mapHeightPx, targetBaseSize) {
-            if (!this.isActive) return true; // Уже неактивен (уничтожен)
+            if (!this.isActive) return true;
 
-            // --- VVV Обновляем направление, ЕСЛИ снаряд самонаводящийся (опционально) ---
-            // Если хотим самонаводящиеся снаряды (не для всех типов башен):
-            if (this.target?.isActive) { // И если цель еще жива
+            // <<< ЛОГ 1: Начало обновления >>>
+             console.log(`Proj Update: Pos=(${this.worldX.toFixed(0)},${this.worldY.toFixed(0)}), Target=${this.target?.type || 'None'}, Active=${this.target?.isActive}, Ice=${this.isIceEffect}`);
+
+            if (this.target?.isActive) {
                 this.updateVelocityTowardsTarget();
             }
-            // --- ^^^ Если снаряды должны лететь прямолинейно, закомментировать блок выше ---
 
-            // 1. Рассчитываем, какое расстояние снаряд ПРОЙДЕТ за этот кадр
             const moveDistance = this.speed * deltaTime;
             let hitDetected = false;
             let hitInfo = null;
 
-            // 2. Проверка столкновения (только если есть ЦЕЛЬ)
+            // 1. Проверка столкновения ПЕРЕД движением
             if (this.target?.isActive) {
                 const dx = this.target.worldX - this.worldX;
                 const dy = this.target.worldY - this.worldY;
-                const distanceSq = dx * dx + dy * dy; // Квадрат расстояния до центра цели
-
+                const distanceSq = dx * dx + dy * dy;
                 const collisionDistance = (this.baseSize / 2) + (targetBaseSize / 2);
                 const collisionDistanceSq = collisionDistance * collisionDistance;
 
-                // ПРОВЕРКА "ПЕРЕПРЫГИВАНИЯ" и близости
-                if ((moveDistance * moveDistance >= distanceSq) || (distanceSq <= collisionDistanceSq)) {
-                    hitDetected = true;
-                    // Наносим урон и применяем эффекты к ОСНОВНОЙ цели
-                    this.target.takeDamage(this.damage, this.slowFactor, this.slowDuration);
+                // <<< ЛОГ 2: Проверка столкновения ПЕРЕД >>>
+                 console.log(`  -> Check BEFORE move: DistSq=${distanceSq.toFixed(1)}, CollisionDistSq=${collisionDistanceSq.toFixed(1)}, MoveDistSq=${(moveDistance*moveDistance).toFixed(1)}`);
 
-                    // Готовим информацию о попадании для Game.js
-                    hitInfo = {
-                        targetHit: true,
-                        impactX: this.target.worldX, // Точка контакта - центр цели
-                        impactY: this.target.worldY,
-                        aoeRadius: this.aoeRadius,
-                        aoeDamage: this.aoeDamage,
-                        slowFactor: this.slowFactor, // Передаем, чтобы AoE тоже мог замедлять
-                        slowDuration: this.slowDuration
-                    };
-                    // console.log("Projectile hit target:", hitInfo); // Debug
+                if ((moveDistance * moveDistance >= distanceSq && distanceSq > 0) || (distanceSq <= collisionDistanceSq)) {
+                    // <<< ЛОГ 3: Столкновение ОБНАРУЖЕНО ПЕРЕД >>>
+                    console.log(`%c  HIT DETECTED (Before Move)! Target: ${this.target.type}. IceEffect: ${this.isIceEffect}`, 'color: orange; font-weight: bold;');
+                    hitDetected = true;
+                    this.target.takeDamage(
+                        this.damage,
+                        this.slowFactor, this.slowDuration,
+                        this.stunFactor, this.stunDuration,
+                        this.isIceEffect // <<< Передаем флаг
+                    );
+
+                    hitInfo = { /* ... параметры ... */ isIceEffect: this.isIceEffect };
+                    // <<< ЛОГ 4: Информация о попадании >>>
+                     console.log("     Hit Info:", hitInfo);
                 }
             }
 
-            // 3. Если столкновение обнаружено, деактивируем и возвращаем результат
             if (hitDetected) {
                 this.isActive = false;
-                return hitInfo; // Возвращаем объект с информацией о попадании
+                // <<< ЛОГ 5: Снаряд деактивирован (попадание перед) >>>
+                 console.log("     Projectile deactivated (hit before move).");
+                return hitInfo;
             }
 
-            // 4. Если столкновения не было, двигаем снаряд
+            // 3. Двигаем снаряд
             this.worldX += this.velocityX * deltaTime;
             this.worldY += this.velocityY * deltaTime;
 
-            // 5. Проверка выхода за границы КАРТЫ
+            // 4. Проверка выхода за границы КАРТЫ
             const radius = this.baseSize / 2;
             if (this.worldX < -radius || this.worldX > mapWidthPx + radius ||
                 this.worldY < -radius || this.worldY > mapHeightPx + radius) {
                 this.isActive = false;
-                return true; // Уничтожен (вылетел за карту), без AoE
+                return true; // Уничтожен (вылетел), без информации о попадании
             }
 
-            // 6. Запасная проверка столкновения ПОСЛЕ перемещения (на всякий случай)
-            //    (Особенно важно, если цель тоже движется)
+            // 5. Запасная проверка столкновения ПОСЛЕ перемещения
             if (this.target?.isActive) {
                 const dx_after = this.target.worldX - this.worldX;
                 const dy_after = this.target.worldY - this.worldY;
@@ -169,34 +171,44 @@
                 const collisionDistance_final = (this.baseSize / 2) + (targetBaseSize / 2);
                 const collisionDistanceSq_final = collisionDistance_final * collisionDistance_final;
 
+                // <<< ЛОГ 7: Проверка столкновения ПОСЛЕ >>>
+                console.log(`  -> Check AFTER move: DistSq=${distanceSq_after.toFixed(1)}, CollisionDistSq=${collisionDistanceSq_final.toFixed(1)}`);
+
                 if (distanceSq_after <= collisionDistanceSq_final) {
+                    // <<< ЛОГ 8: Столкновение ОБНАРУЖЕНО ПОСЛЕ >>>
+                    console.log(`%c  HIT DETECTED (After Move)! Target: ${this.target.type}. IceEffect: ${this.isIceEffect}`, 'color: orange; font-weight: bold;');
                     hitDetected = true;
-                    // Наносим урон и эффекты (если еще не нанесли выше)
-                    // Повторное нанесение урона не страшно, т.к. снаряд сразу деактивируется
-                    this.target.takeDamage(this.damage, this.slowFactor, this.slowDuration);
+                    this.target.takeDamage(
+                        this.damage,
+                        this.slowFactor, this.slowDuration,
+                        this.stunFactor, this.stunDuration,
+                        this.isIceEffect);// <<< Передаем флаг
                     hitInfo = {
                         targetHit: true,
                         impactX: this.worldX, // Точка контакта - текущая позиция снаряда
                         impactY: this.worldY,
-                        aoeRadius: this.aoeRadius,
-                        aoeDamage: this.aoeDamage,
-                        slowFactor: this.slowFactor,
-                        slowDuration: this.slowDuration
+                        aoeRadius: this.aoeRadius, aoeDamage: this.aoeDamage,
+                        slowFactor: this.slowFactor, slowDuration: this.slowDuration,
+                        stunFactor: this.stunFactor, stunDuration: this.stunDuration,
+                        isIceEffect: this.isIceEffect // <<< Передаем флаг
                     };
+                    // <<< ЛОГ 9: Информация о попадании (после) >>>
+                    console.log("     Hit Info (After Move):", hitInfo);
                     this.isActive = false;
                     return hitInfo; // Уничтожен с попаданием
                 }
             }
 
-            // 7. Если ни столкновения, ни выхода за границу не было
+            // 6. Если ни столкновения, ни выхода за границу не было
             return false; // Снаряд все еще активен
         } // Конец update
 
+        // Геттеры
         get x() { return this.worldX; }
         get y() { return this.worldY; }
 
     } // Конец класса Projectile
 
     window.Projectile = Projectile;
-    console.log("Projectile class loaded (WebGL version, AoE/Slow support).");
+    console.log("Projectile class loaded (WebGL version, AoE/Slow/Stun/Ice support)."); // Обновлен лог
 })();

@@ -4,11 +4,25 @@
 
     const TARGETING_MODES = {
         NEAREST: 'nearest',
-        STRONGEST: 'strongest'
+        STRONGEST: 'strongest',
+        AIR_PRIORITY: 'air_priority'
         // Можно добавить другие: 'weakest', 'first', 'last'
     };
 
+    const BUFF_TYPES = {
+        DAMAGE: 'damage_multiplier',
+        FIRE_RATE: 'fireRate_multiplier'
+        // Можно добавить 'range_flat', 'slow_increase' и т.д.
+    };
+
+
     class Tower {
+        /**
+         * Создает экземпляр башни.
+         * @param {number} worldX - Мировая X координата центра башни.
+         * @param {number} worldY - Мировая Y координата центра башни.
+         * @param {object} config - Конфигурация башни из TOWER_TYPES.
+         */
         constructor(worldX, worldY, config) {
             this.worldX = worldX;
             this.worldY = worldY;
@@ -18,17 +32,18 @@
             this.type = config.type || 'unknown';
             this.cost = config.cost || 50; // Стоимость постройки
             this.colorRGBA = [...(config.colorRGBA || [1.0, 0.65, 0.0, 1.0])]; // Копируем цвет
-            this.baseSize = 20; // Можно сделать разным
+            this.baseSize = 13; // Можно сделать разным для разных типов
 
             // --- VVV Уровни и Статы VVV ---
-            this.level = 0; // Начинаем с уровня 0
+            this.level = 0; // Начинаем с уровня 0 (базовые статы)
             this.maxLevel = config.upgrades ? config.upgrades.length : 0; // Макс. уровень = кол-во апгрейдов
 
-            // --- Базовые характеристики (изменяются при апгрейде) ---
+
+            // --- VVV Базовые характеристики (изменяются улучшениями УРОВНЕЙ и ДЕРЕВА) VVV ---
+            // Инициализируем значениями из конфига (это статы Уровня 1)
             this.baseRange = config.range || 0;
             this.baseFireRate = config.fireRate || 0;
             this.baseDamage = config.damage || 0;
-            // Добавляем базовые значения для других статов, которые могут улучшаться
             this.baseAoeRadius = config.aoeRadius || 0;
             this.baseAoeDamage = config.aoeDamage || 0;
             this.baseSlowFactor = config.slowFactor || 0;
@@ -36,20 +51,48 @@
             this.baseResourceRate = config.resourceRate || 0;
             this.baseBuffRadius = config.buffRadius || 0;
             this.baseBuffValue = config.buffValue || 0;
-            // Не забываем про параметры снаряда, если они могут меняться
             this.baseProjectileSpeed = config.projectileSpeed || 500;
             this.baseProjectileBaseSize = config.projectileBaseSize || 4;
+            // --- ^^^ Свойства configBase... больше не нужны ^^^ ---
 
+            // --- VVV Возможности атаки (из конфига) VVV ---
+            this.canTargetGround = config.canTargetGround ?? (config.type !== 'resource' && config.type !== 'buff'); // По умолчанию атакующие бьют землю
+            this.canTargetAir = config.canTargetAir ?? false; // По умолчанию НЕ бьют воздух
+            // --- ^^^ ---
+
+            // --- VVV ОБНОВЛЕНО для учета нового режима VVV ---
+            // Режим выбора цели (применяется только если башня может атаковать)
             // Устанавливаем режим из конфига, по умолчанию 'nearest'
-            this.targetingMode = (config.type === 'sniper' && config.targetingMode)
+            // Снайперу по умолчанию даем 'air_priority', если у него есть такая возможность
+            let defaultMode = TARGETING_MODES.NEAREST;
+            if (config.type === 'sniper' && config.validTargetingModes?.includes(TARGETING_MODES.AIR_PRIORITY)) {
+                defaultMode = TARGETING_MODES.AIR_PRIORITY;
+            }
+            // Берем режим из конфига, если он валиден, иначе ставим дефолтный
+            this.targetingMode = config.validTargetingModes?.includes(config.targetingMode)
                 ? config.targetingMode
-                : TARGETING_MODES.NEAREST;
-            this.validTargetingModes = (config.type === 'sniper')
-                ? [TARGETING_MODES.NEAREST, TARGETING_MODES.STRONGEST]
-                : [TARGETING_MODES.NEAREST]; // Другие башни пока только ближайшего
+                : defaultMode;
 
-            // --- Текущие характеристики (базовые + баффы) ---
-            // Инициализируем текущие значения базовыми
+            // Определяем доступные режимы (пока только снайперу даем все)
+            this.validTargetingModes = config.type === 'sniper'
+                ? config.validTargetingModes || [TARGETING_MODES.NEAREST, TARGETING_MODES.STRONGEST, TARGETING_MODES.AIR_PRIORITY]
+                : [TARGETING_MODES.NEAREST]; // Для остальных башен - только ближайший
+            // --- ^^^ ---
+
+
+            // --- VVV Логика режимов для БАФФ башни VVV ---
+            this.validBuffTypes = config.validBuffTypes || (config.type === 'buff' ? [window.BUFF_TYPES.DAMAGE, window.BUFF_TYPES.FIRE_RATE] : []);
+            // Режим баффа по умолчанию (damage или fireRate)
+            let defaultBuffType = config.buffType || (this.validBuffTypes.length > 0 ? this.validBuffTypes[0] : null);
+            this.buffType = this.validBuffTypes.includes(defaultBuffType) ? defaultBuffType : (this.validBuffTypes.length > 0 ? this.validBuffTypes[0] : null);
+
+            // Доступные РЕЖИМЫ (включая 'dual')
+            this.availableBuffModes = [...this.validBuffTypes]; // Начинаем с базовых
+            this.canUseDualMode = false; // Флаг, разблокирован ли двойной режим
+            this.currentBuffMode = this.buffType; // Текущий активный режим (изначально равен типу)
+
+
+            // --- Текущие характеристики (инициализируются базовыми, обновляются баффами) ---
             this.range = this.baseRange;
             this.fireRate = this.baseFireRate;
             this.damage = this.baseDamage;
@@ -62,47 +105,118 @@
             this.buffValue = this.baseBuffValue;
             this.projectileSpeed = this.baseProjectileSpeed;
             this.projectileBaseSize = this.baseProjectileBaseSize;
-            // projectileColorRGBA пока не улучшается, но можно добавить в base_ и текущее
             this.projectileColorRGBA = config.projectileColorRGBA || [1.0, 1.0, 0.0, 1.0];
-
 
             // --- Параметры стрельбы/баффа ---
             this.shootsProjectile = config.shootsProjectile !== undefined ? config.shootsProjectile : (this.baseFireRate > 0);
-            this.buffType = config.buffType || null;
+            this.buffType = config.buffType || null; // Тип баффа, если это бафф-башня
 
             // --- Динамические свойства ---
-            this.fireCooldown = 0;
-            this.target = null;
+            this.fireCooldown = 0; // Время до следующего выстрела/действия
+            this.target = null; // Текущая цель (объект Mouse)
 
+            this.activeBuffs = {
+                [BUFF_TYPES.DAMAGE]: false,
+                [BUFF_TYPES.FIRE_RATE]: false
+                // Добавить другие типы, если они появятся
+            };
 
+            // --- VVV Инициализация свойств для способностей VVV ---
+            this.waveStartBonusValue = 0;   // Для бонуса фермы в начале волны
+            this.sellValueIncreaseBonus = 0; // Для бонуса к цене продажи фермы (0 до 1)
+            //this.hasDualEffect = false;     // Для двойного эффекта ауры
+            this.dualEffectMultiplier = 0.7; // Множитель силы для двойного эффекта (70%)
+            this.hasShrapnel = false;
+            this.hasDoubleTap = false;
+            this.armorPiercingBonus = 0;
+            this.hasIceSplash = false;
+            this.hasCritChance = false;
+            this.critChanceValue = 0;
+            this.critDamageMultiplier = 1.5; // Дефолтный множитель крита
+            this.airDamageBonus = 0;
+            this.hasConcussionStun = false;
+            this.stunFactor = 0.8; // Параметры стана по умолчанию
+            this.stunDuration = 0.5;
+            this.hasMeleeCleave = false;
+            this.isBaseDefense = false;
 
-
-            // Пересчитываем статы сразу после создания (на случай баффов при постройке рядом)
-            // Но т.к. allTowers недоступен в конструкторе, это будет сделано в первом update
         }
+
+        // --- VVV Новый метод для смены РЕЖИМА баффа VVV ---
+        /**
+         * Устанавливает новый режим работы ауры (damage, fireRate или dual).
+         * @param {string} newMode - Новый режим ('damage_multiplier', 'fireRate_multiplier', 'dual').
+         * @returns {boolean} - true, если режим успешно изменен.
+         */
+        setBuffMode(newMode) {
+            if (this.type !== 'buff') {
+                console.warn(`Tower ${this.type} is not a buff tower. Cannot set buff mode.`);
+                return false;
+            }
+
+            // Проверяем, доступен ли этот режим для башни
+            let isValidMode = this.validBuffTypes.includes(newMode);
+            if (newMode === 'dual' && this.canUseDualMode) {
+                isValidMode = true; // Двойной режим тоже валиден, если разблокирован
+            }
+
+            if (isValidMode) {
+                if (this.currentBuffMode !== newMode) {
+                    console.log(`Tower ${this.type} changing buff MODE from ${this.currentBuffMode} to ${newMode}`);
+                    this.currentBuffMode = newMode;
+                    // Пересчет статов у других башен произойдет в их следующем update
+                    return true;
+                }
+                return false; // Режим уже такой
+            }
+
+            console.warn(`Tower ${this.type} cannot set buff mode to: ${newMode} (valid types: ${this.validBuffTypes.join(', ')}, dual unlocked: ${this.canUseDualMode})`);
+            return false;
+        }
+
 
         /**
          * Устанавливает новый режим выбора цели для башни (если поддерживается).
-         * @param {string} newMode - Новый режим ('nearest', 'strongest', etc.).
+         * @param {string} newMode - Новый режим ('nearest', 'strongest', 'air_priority').
          * @returns {boolean} - true, если режим успешно изменен, иначе false.
          */
         setTargetingMode(newMode) {
-            // Проверяем, поддерживает ли эта башня такой режим
             if (this.validTargetingModes.includes(newMode)) {
                 if (this.targetingMode !== newMode) {
                     console.log(`Tower ${this.type} changing target mode from ${this.targetingMode} to ${newMode}`);
                     this.targetingMode = newMode;
-                    // Сбрасываем текущую цель, чтобы найти новую по новым правилам
-                    this.target = null;
-                    // Опционально: немного уменьшить кулдаун, чтобы быстрее выстрелить по новой цели
-                    this.fireCooldown = Math.min(this.fireCooldown, 0.1);
-                    return true; // Режим изменен
+                    this.target = null; // Сброс цели для нового поиска
+                    this.fireCooldown = Math.min(this.fireCooldown, 0.1); // Быстрее найти новую цель
+                    return true;
                 }
-                return false; // Режим уже был таким
+                return false; // Режим уже такой
             }
             console.warn(`Tower ${this.type} does not support targeting mode: ${newMode}`);
             return false; // Режим не поддерживается
         }
+
+        // --- VVV НОВЫЙ МЕТОД: Установка типа баффа VVV ---
+        /**
+         * Устанавливает новый тип баффа для башни (если поддерживается).
+         * @param {string} newType - Новый тип баффа (из BUFF_TYPES).
+         * @returns {boolean} - true, если тип успешно изменен, иначе false.
+         */
+        setBuffType(newType) {
+            // Проверяем, что это бафф-башня и тип валиден для нее
+            if (this.type === 'buff' && this.validBuffTypes.includes(newType)) {
+                if (this.buffType !== newType) {
+                    console.log(`Tower ${this.type} changing buff type from ${this.buffType} to ${newType}`);
+                    this.buffType = newType;
+                    // Важно: recalculateStats у ДРУГИХ башен произойдет в их следующем update.
+                    // Не нужно вызывать recalculateStats для этой башни, так как она сама не получает свои баффы.
+                    return true;
+                }
+                return false; // Тип уже такой
+            }
+            console.warn(`Tower ${this.type} cannot set buff type to: ${newType}`);
+            return false; // Тип не поддерживается или башня не баффер
+        }
+        // --- ^^^ ---
 
 
         /**
@@ -110,242 +224,436 @@
          * @returns {object | null} - Объект с { cost: number, stats: object } или null, если макс. уровень.
          */
         getNextUpgradeData() {
-            if (this.level >= this.maxLevel) {
-                return null; // Максимальный уровень достигнут
-            }
-            const nextLevelIndex = this.level; // Индекс в массиве upgrades
+            if (this.level >= this.maxLevel) return null;
+            const nextLevelIndex = this.level; // Индекс 0 для апгрейда до уровня 1, и т.д.
             const upgradeData = this.baseConfig.upgrades[nextLevelIndex];
-            if (!upgradeData) return null; // На всякий случай
-
-            // Возвращаем стоимость и сами статы следующего уровня
-            return {
-                cost: upgradeData.upgradeCost || 0,
-                stats: upgradeData // Весь объект со статами для отображения
-            };
+            if (!upgradeData) return null;
+            return { cost: upgradeData.upgradeCost || 0, stats: upgradeData };
         }
 
         /**
-         * Повышает уровень башни, применяет новые базовые статы и пересчитывает текущие.
-         * Стоимость проверяется в Game.js.
-         * @returns {boolean} - true, если улучшение прошло успешно, false - если на макс. уровне.
+         * Повышает уровень башни, ПРИМЕНЯЯ ДЕЛЬТЫ к базовым статам.
          */
         upgrade() {
-            if (this.level >= this.maxLevel) {
-                console.log("Tower already at max level.");
-                return false; // Уже на максимальном уровне
-            }
+            if (this.level >= this.maxLevel) return false;
 
-            const nextLevelIndex = this.level;
-            const upgradeStats = this.baseConfig.upgrades[nextLevelIndex];
-            if (!upgradeStats) {
-                console.error(`Upgrade data for level ${nextLevelIndex + 1} not found!`);
-                return false;
-            }
+            const upgradeIndex = this.level; // Индекс улучшения, которое нужно применить (0 для перехода на уровень 1 и т.д.)
+            const upgradeData = this.baseConfig.upgrades[upgradeIndex];
+            if (!upgradeData) return false;
 
-            console.log(`Upgrading tower ${this.type} to level ${this.level + 1}`);
+            console.log(`Upgrading tower ${this.type} from level ${this.level + 1} to ${this.level + 2}`);
             this.level++; // Повышаем уровень
 
-            // Применяем НОВЫЕ БАЗОВЫЕ статы из данных апгрейда
-            // Используем оператор ?? для сохранения старого значения, если новое не указано в апгрейде
-            this.baseRange = upgradeStats.range ?? this.baseRange;
-            this.baseFireRate = upgradeStats.fireRate ?? this.baseFireRate;
-            this.baseDamage = upgradeStats.damage ?? this.baseDamage;
-            this.baseAoeRadius = upgradeStats.aoeRadius ?? this.baseAoeRadius;
-            this.baseAoeDamage = upgradeStats.aoeDamage ?? this.baseAoeDamage;
-            this.baseSlowFactor = upgradeStats.slowFactor ?? this.baseSlowFactor;
-            this.baseSlowDuration = upgradeStats.slowDuration ?? this.baseSlowDuration;
-            this.baseResourceRate = upgradeStats.resourceRate ?? this.baseResourceRate;
-            this.baseBuffRadius = upgradeStats.buffRadius ?? this.baseBuffRadius;
-            this.baseBuffValue = upgradeStats.buffValue ?? this.baseBuffValue;
-            this.baseProjectileSpeed = upgradeStats.projectileSpeed ?? this.baseProjectileSpeed;
-            this.baseProjectileBaseSize = upgradeStats.projectileBaseSize ?? this.baseProjectileBaseSize;
+            // --- VVV Применяем ПРИРОСТ (дельты) к базовым статам VVV ---
+            this.baseRange += upgradeData.deltaRange || 0;
+            this.baseFireRate += upgradeData.deltaFireRate || 0;
+            this.baseDamage += upgradeData.deltaDamage || 0;
+            this.baseAoeRadius += upgradeData.deltaAoeRadius || 0;
+            this.baseAoeDamage += upgradeData.deltaAoeDamage || 0;
+            this.baseSlowFactor += upgradeData.deltaSlowFactor || 0;
+            this.baseSlowDuration += upgradeData.deltaSlowDuration || 0;
+            this.baseResourceRate += upgradeData.deltaResourceRate || 0;
+            this.baseBuffRadius += upgradeData.deltaBuffRadius || 0;
+            this.baseBuffValue += upgradeData.deltaBuffValue || 0;
+            this.baseProjectileSpeed += upgradeData.deltaProjectileSpeed || 0;
+            this.baseProjectileBaseSize += upgradeData.deltaProjectileBaseSize || 0;
+            // --- ^^^ ---
 
+            // Обновляем цвета, если они указаны в апгрейде уровня
+            if (upgradeData.colorRGBA) this.colorRGBA = [...upgradeData.colorRGBA];
+            if (upgradeData.projectileColorRGBA) this.projectileColorRGBA = upgradeData.projectileColorRGBA;
 
-            // Обновляем цвет, если он указан в апгрейде
-            if (upgradeStats.colorRGBA) {
-                this.colorRGBA = [...upgradeStats.colorRGBA];
-            }
-            // Обновляем цвет снаряда, если он указан
-            if (upgradeStats.projectileColorRGBA) {
-                this.projectileColorRGBA = upgradeStats.projectileColorRGBA;
-            }
-
-            // Пересчитываем ТЕКУЩИЕ статы (с учетом баффов)
-            // Вызов recalculateStats будет сделан в следующем цикле update
-            // Либо можно передать allTowers сюда, если Game это позволяет
-            // this.recalculateStats(allTowers); // <- Потребует передачи allTowers
-
-            // Сбрасываем кулдаун, чтобы башня могла выстрелить сразу с новыми статами
+            // Сброс кулдауна
             this.fireCooldown = 0;
 
-            return true; // Улучшение успешно
+            // ВАЖНО: Пересчет ТЕКУЩИХ статов (this.range и т.д.) с учетом баффов
+            // и бонусов дерева произойдет в следующем game.update -> applyTowerTypeUpgrades -> this.recalculateStats
+            return true;
         }
+
+        /**
+         * Рассчитывает ОБЩУЮ стоимость, вложенную в башню (начальная + все улучшения).
+         * @returns {number} - Общая стоимость башни.
+         */
+        getTotalCost() {
+            let totalCost = this.cost; // Начинаем с начальной стоимости
+            // Суммируем стоимость всех УЖЕ ПРИМЕНЕННЫХ улучшений
+            if (this.baseConfig.upgrades && this.level > 0) {
+                for (let i = 0; i < this.level; i++) { // Идем до this.level - 1
+                    const upgradeData = this.baseConfig.upgrades[i];
+                    if (upgradeData && upgradeData.upgradeCost) {
+                        totalCost += upgradeData.upgradeCost;
+                    } else {
+                        // Предупреждение, если стоимость улучшения не найдена (не должно быть, но на всякий случай)
+                        console.warn(`Tower ${this.type}: Missing upgradeCost for level index ${i} during getTotalCost calculation.`);
+                    }
+                }
+            }
+            return totalCost;
+        }
+
+        // js/tower.js (внутри IIFE -> класс Tower)
 
         /**
          * Пересчитывает текущие характеристики (damage, fireRate, range и т.д.)
-         * на основе БАЗОВЫХ и действующих баффов от соседних башен.
+         * на основе БАЗОВЫХ (уже включающих бонусы дерева) и действующих
+         * баффов от соседних башен.
+         * Учитывает режим работы баффера (damage, fireRate, dual).
          * @param {Array<Tower>} allTowers - Массив всех башен на поле.
          */
         recalculateStats(allTowers) {
-            // Сбрасываем к БАЗОВЫМ значениям (которые могли измениться при апгрейде)
-            this.damage = this.baseDamage;
-            this.fireRate = this.baseFireRate;
+            // --- Проверка на базовую турель (она не получает баффы) ---
+            if (this.isBaseDefense) {
+                // Просто устанавливаем текущие статы равными базовым
+                // (Базовые статы турели уже установлены в game.js при ее создании)
+                this.range = this.baseRange;
+                this.fireRate = this.baseFireRate;
+                this.damage = this.baseDamage;
+                this.aoeRadius = this.baseAoeRadius;
+                this.aoeDamage = this.baseAoeDamage;
+                this.slowFactor = this.baseSlowFactor;
+                this.slowDuration = this.baseSlowDuration;
+                this.projectileSpeed = this.baseProjectileSpeed;
+                this.projectileBaseSize = this.baseProjectileBaseSize;
+                // Обнуляем флаги баффов на всякий случай
+                this.activeBuffs[BUFF_TYPES.DAMAGE] = false;
+                this.activeBuffs[BUFF_TYPES.FIRE_RATE] = false;
+                return; // Выход, баффы не применяем
+            }
+            // --- Конец проверки на базовую турель ---
+
+            // --- Сброс ТЕКУЩИХ статов к БАЗОВЫМ ---
+            // this.base... статы уже содержат бонусы от уровней башни И от дерева улучшений
             this.range = this.baseRange;
+            this.fireRate = this.baseFireRate;
+            this.damage = this.baseDamage;
             this.aoeRadius = this.baseAoeRadius;
             this.aoeDamage = this.baseAoeDamage;
             this.slowFactor = this.baseSlowFactor;
             this.slowDuration = this.baseSlowDuration;
-            this.resourceRate = this.baseResourceRate;
-            this.buffRadius = this.baseBuffRadius; // Сам радиус баффа этой башни не баффается
-            this.buffValue = this.baseBuffValue; // Сила баффа этой башни не баффается
+            this.resourceRate = this.baseResourceRate; // Важно и для Фермы
+            this.buffRadius = this.baseBuffRadius;     // Важно и для Ауры
+            this.buffValue = this.baseBuffValue;       // Важно и для Ауры
             this.projectileSpeed = this.baseProjectileSpeed;
             this.projectileBaseSize = this.baseProjectileBaseSize;
 
-            // Накопители баффов
-            let appliedDamageMultiplier = 1.0;
-            let appliedFireRateMultiplier = 1.0;
-            // Добавить другие, если нужно (e.g., range_flat_bonus = 0;)
+            // Сбрасываем флаги активных баффов ПЕРЕД проверкой
+            this.activeBuffs[BUFF_TYPES.DAMAGE] = false;
+            this.activeBuffs[BUFF_TYPES.FIRE_RATE] = false;
 
-            // Применяем баффы от других башен
-            for (const potentialBuffer of allTowers) {
-                if (potentialBuffer === this || potentialBuffer.type !== 'buff' || potentialBuffer.buffRadius <= 0) continue;
-                const dx = potentialBuffer.worldX - this.worldX; const dy = potentialBuffer.worldY - this.worldY;
-                const distanceSq = dx * dx + dy * dy;
-                if (distanceSq <= (potentialBuffer.buffRadius * potentialBuffer.buffRadius)) {
-                    switch (potentialBuffer.buffType) {
-                        case 'damage_multiplier': appliedDamageMultiplier += potentialBuffer.buffValue; break;
-                        case 'fireRate_multiplier': appliedFireRateMultiplier += potentialBuffer.buffValue; break;
-                        // case 'range_flat': range_flat_bonus += potentialBuffer.buffValue; break;
+            // --- Накопители баффов от ДРУГИХ башен ---
+            let appliedDamageMultiplier = 1.0; // Начинаем с 1.0 (100%)
+            let appliedFireRateMultiplier = 1.0; // Начинаем с 1.0 (100%)
+            // Можно добавить другие накопители, если появятся баффы других типов
+
+            // --- Применяем баффы от других башен ---
+            if (allTowers) {
+                for (const potentialBuffer of allTowers) {
+                    // --- Пропускаем невалидные источники баффа ---
+                    if (
+                        potentialBuffer === this ||          // Не баффаем сами себя
+                        potentialBuffer.type !== 'buff' ||   // Только башни типа 'buff'
+                        potentialBuffer.isBaseDefense ||     // Базовая турель не баффает
+                        potentialBuffer.buffRadius <= 0      // Баффер должен иметь радиус
+                    ) {
+                        continue; // Переходим к следующей башне
                     }
-                }
-            }
 
-            // Применяем накопленные баффы
+                    // --- Проверка дистанции ---
+                    const dx = potentialBuffer.worldX - this.worldX;
+                    const dy = potentialBuffer.worldY - this.worldY;
+                    const distanceSq = dx * dx + dy * dy;
+
+                    // Если ЭТА башня (this) находится в радиусе баффера (potentialBuffer)
+                    if (distanceSq <= (potentialBuffer.buffRadius * potentialBuffer.buffRadius)) {
+
+                        // --- Определяем, какой бафф применяет баффер ---
+                        const bufferMode = potentialBuffer.currentBuffMode; // Текущий РЕЖИМ баффера
+                        const bufferValue = potentialBuffer.buffValue;     // Базовая СИЛА баффа
+
+                        // --- Применение баффа в зависимости от режима ---
+                        if (bufferMode === 'dual' && potentialBuffer.canUseDualMode) { // Двойной режим (и он разблокирован у баффера)
+                            // Применяем ОБА баффа с уменьшенной силой
+                            const reducedBuffValue = bufferValue * potentialBuffer.dualEffectMultiplier; // Множитель 70%
+                            appliedDamageMultiplier += reducedBuffValue;
+                            appliedFireRateMultiplier += reducedBuffValue;
+                            this.activeBuffs[BUFF_TYPES.DAMAGE] = true;    // Ставим ОБА флага
+                            this.activeBuffs[BUFF_TYPES.FIRE_RATE] = true;
+                            // console.log(`Tower [${this.type}] got DUAL buff from ${potentialBuffer.type}`); // Отладочный лог
+                        } else if (bufferMode === window.BUFF_TYPES.DAMAGE) { // Режим урона
+                            appliedDamageMultiplier += bufferValue;
+                            this.activeBuffs[BUFF_TYPES.DAMAGE] = true;     // Ставим флаг урона
+                            // console.log(`Tower [${this.type}] got DAMAGE buff from ${potentialBuffer.type}`); // Отладочный лог
+                        } else if (bufferMode === window.BUFF_TYPES.FIRE_RATE) { // Режим скорости
+                            appliedFireRateMultiplier += bufferValue;
+                            this.activeBuffs[BUFF_TYPES.FIRE_RATE] = true;  // Ставим флаг скорости
+                            // console.log(`Tower [${this.type}] got FIRE_RATE buff from ${potentialBuffer.type}`); // Отладочный лог
+                        }
+                        // Если у баффера не установлен режим (маловероятно), ничего не делаем
+
+                    } // Конец if (в радиусе)
+                } // Конец for по башням
+            } // Конец if (allTowers)
+
+            // --- Применяем накопленные множители баффов к ТЕКУЩИМ характеристикам ---
+            // this.damage, this.fireRate и т.д. уже содержат базу уровня + бонусы дерева
             this.damage *= appliedDamageMultiplier;
             this.fireRate *= appliedFireRateMultiplier;
-            // this.range += range_flat_bonus;
+            // Если будут другие баффы (например, плоский бонус к дальности), применяем их здесь
+            // this.range += appliedRangeBonus;
 
-            // Ограничения/округления
+            // --- Ограничения и округления финальных значений ---
             this.damage = Math.max(0, Math.round(this.damage)); // Урон не может быть отрицательным
-            this.fireRate = Math.max(0.1, this.fireRate); // Минимальная скорострельность
-            this.range = Math.max(1, this.range); // Минимальная дальность
-        }
+            this.fireRate = Math.max(0.1, this.fireRate);       // Минимальная скорострельность
+            this.range = Math.max(1, this.range);               // Минимальная дальность
+            // Убедимся, что радиус и значение баффа не отрицательны (на случай, если они сами баффаются)
+            this.buffRadius = Math.max(0, this.buffRadius);
+            this.buffValue = Math.max(0, this.buffValue);
+            // Можно добавить округление/ограничение и для других статов при необходимости
 
-        // --- update() ---
-        // Логика остается почти такой же, но использует текущие статы (this.damage, this.range...)
-        // Важно: recalculateStats вызывается перед поиском цели/атакой
+        } // Конец recalculateStats
+
+        /**
+         * Основная логика обновления башни за кадр.
+         * @param {number} effectiveDeltaTime - Время кадра с учетом скорости игры (0 на паузе).
+         * @param {Array<Mouse>} enemies - Отфильтрованный список врагов, которых эта башня МОЖЕТ атаковать.
+         * @param {boolean} isPaused - Находится ли игра на паузе.
+         * @param {Array<Tower>} allTowers - Полный список всех башен для расчета баффов.
+         * @returns {object | null} - Данные для создания снаряда/применения эффекта или null.
+         */
         update(effectiveDeltaTime, enemies, isPaused, allTowers) {
-            //console.log(`Tower ${this.type} update start. Level: ${this.level}, Target: ${this.target ? 'Exists' : 'None'}, Cooldown: ${this.fireCooldown.toFixed(2)}`); // <-- ЛОГ В НАЧАЛЕ
+            // Не обновляем на паузе, кроме ресурсных и бафф-башен
+            if (isPaused && this.type !== 'resource' && this.type !== 'buff') {
+                return null;
+            }
 
-            let result = null; // Переменная для хранения результата
+            let result = null;
 
-            try { // <-- Обернем основную логику в try...catch
-
-                // ... (логика resource/buff) ...
-                if (this.type === 'resource') {
-                    if (effectiveDeltaTime > 0) { result = { generateResources: this.resourceRate * effectiveDeltaTime }; }
-                    // Выходим здесь для ресурсной башни
-                    console.log(`Tower ${this.type} update end (Resource).`); // <-- ЛОГ В КОНЦЕ (здесь)
-                    return result;
+            try {
+                // Генерация ресурсов (не зависит от паузы, но зависит от времени)
+                if (this.type === 'resource' && effectiveDeltaTime > 0) {
+                    result = { generateResources: this.resourceRate * effectiveDeltaTime };
+                    return result; // Выходим, больше ничего не делаем
                 }
+                // Бафф-башня просто существует, эффекты применяются другими башнями в recalculateStats
                 if (this.type === 'buff') {
-                    // Бафф башня просто существует
-                    console.log(`Tower ${this.type} update end (Buff).`); // <-- ЛОГ В КОНЦЕ (здесь)
-                    return null;
+                    return null; // Ничего не возвращает
                 }
 
-
-                // Пересчитываем статы
+                // --- Логика атакующих/замедляющих башен ---
+                // Пересчитываем статы (учитываем баффы)
                 this.recalculateStats(allTowers);
-                // console.log(`Tower ${this.type} stats recalculated. Range: ${this.range.toFixed(1)}`); // <-- Доп. лог статов
 
-                // Уменьшаем кулдаун...
-                if (effectiveDeltaTime > 0 && this.fireCooldown > 0) { this.fireCooldown -= effectiveDeltaTime; }
+                // Уменьшаем кулдаун выстрела, если время идет
+                if (effectiveDeltaTime > 0 && this.fireCooldown > 0) {
+                    this.fireCooldown -= effectiveDeltaTime;
+                }
 
-                // Логика цели (проверка/поиск)...
+                // --- VVV Логика атаки MELEE с CLEAVE VVV ---
+                if (this.type === 'melee') {
+                    if (this.fireCooldown <= 0) {
+                        let targetsHit = [];
+                        const rangeSq = this.range * this.range;
+                        let attackMade = false; // Флаг, что атака произошла
 
+                        for (const enemy of enemies) { // Идем по всем потенциальным целям
+                            if (!enemy.isActive) continue;
+
+                            const dx = enemy.worldX - this.worldX;
+                            const dy = enemy.worldY - this.worldY;
+                            const distanceSq = dx * dx + dy * dy;
+
+                            if (distanceSq <= rangeSq) { // Если враг в радиусе
+                                let finalMeleeDamage = this.damage;
+                                // Применяем бонус бронебойности
+                                if (this.armorPiercingBonus > 0 && enemy.type === 'armored') {
+                                    finalMeleeDamage *= (1 + this.armorPiercingBonus);
+                                }
+                                enemy.takeDamage(Math.round(finalMeleeDamage));
+                                targetsHit.push(enemy);
+                                attackMade = true;
+
+                                // Если нет клива, атакуем только первого найденного и выходим из цикла
+                                if (!this.hasMeleeCleave) {
+                                    break;
+                                }
+                            }
+                        } // Конец цикла по врагам
+
+                        if (attackMade) {
+                            this.fireCooldown = (this.fireRate > 0) ? (1 / this.fireRate) : 9999;
+                            // Возвращаем данные о melee-атаке (можно массив целей)
+                            result = { meleeAttackData: { targets: targetsHit, damage: this.damage } };
+                            // Для melee НЕ сбрасываем цель, т.к. ее нет как таковой
+                        }
+                    }
+                    return result; // Завершаем update для melee здесь
+                }
+                // --- ^^^ Конец логики MELEE ---
+
+                // Проверка текущей цели: активна ли и в радиусе ли?
                 if (this.target) {
                     const dx = this.target.worldX - this.worldX;
                     const dy = this.target.worldY - this.worldY;
                     const distanceSq = dx * dx + dy * dy;
-                    const currentRangeSq = this.range * this.range; // Используем текущий range
+                    const currentRangeSq = this.range * this.range;
                     if (!this.target.isActive || distanceSq > currentRangeSq) {
-                        // console.log(`Tower ${this.type} target invalidated: Active=${this.target?.isActive}, DistSq=${distanceSq.toFixed(0)}, RangeSq=${currentRangeSq.toFixed(0)}`);
                         this.target = null; // Цель невалидна
                     }
                 }
 
-                // Если цели нет, ищем новую (логика выбора внутри findTarget)
+                // Если цели нет или она стала невалидной, ищем новую
                 if (!this.target) {
+                    // Передаем УЖЕ ОТФИЛЬТРОВАННЫЙ список врагов
                     this.findTarget(enemies);
                 }
 
-
-                // Логика атаки
+                // Атака, если есть цель и кулдаун прошел
                 if (this.target && this.fireCooldown <= 0) {
-                    if (!this.target.isActive) {
-                        console.log(`Tower ${this.type} firing cancelled: Target became inactive.`);
-                        this.target = null;
-                        // НЕ устанавливаем result, выстрел отменен
-                    } else {
-                        // console.log(`Tower ${this.type} firing at active target.`);
+                    if (!this.target.isActive) { this.target = null; }
+                    else {
                         this.fireCooldown = (this.fireRate > 0) ? (1 / this.fireRate) : 9999;
-                        if (this.shootsProjectile) {
-                            result = { projectileData: { /* ... все данные ... */
-                                    startX: this.worldX, startY: this.worldY, target: this.target,
-                                    damage: this.damage, speed: this.projectileSpeed,
-                                    colorRGBA: this.projectileColorRGBA, baseSize: this.projectileBaseSize,
-                                    aoeRadius: this.aoeRadius, aoeDamage: this.aoeDamage,
-                                    slowFactor: this.slowFactor, slowDuration: this.slowDuration
-                                }};
-                        } else if (this.type === 'melee') {
-                            const dx_m = this.target.worldX - this.worldX; const dy_m = this.target.worldY - this.worldY; const dSq_m = dx_m * dx_m + dy_m * dy_m; const rSq_m = this.range * this.range;
-                            if (dSq_m <= rSq_m) {
-                                this.target.takeDamage(this.damage);
-                                result = { meleeAttackData: { target: this.target, damage: this.damage } };
+
+                        let finalDamage = this.damage;
+                        let finalAoeRadius = this.aoeRadius;
+                        let finalAoeDamage = this.aoeDamage;
+                        let finalSlowFactor = this.slowFactor;
+                        let finalSlowDuration = this.slowDuration;
+                        let projectileStunFactor = 0; // Параметры стана для снаряда
+                        let projectileStunDuration = 0;
+                        let isCrit = false; // Флаг крита
+
+                        // --- Применяем бонусы/способности СНАЙПЕРА ---
+                        if (this.type === 'sniper') {
+                            // Крит
+                            if (this.hasCritChance && Math.random() < this.critChanceValue) {
+                                finalDamage *= this.critDamageMultiplier;
+                                isCrit = true;
+                                console.log(`Sniper CRIT! Damage: ${finalDamage.toFixed(0)}`);
+                            }
+                            // Бонус по воздушным
+                            if (this.target.isFlying && this.airDamageBonus > 0) {
+                                finalDamage *= (1 + this.airDamageBonus);
+                                console.log(`Sniper bonus vs Air applied. Damage: ${finalDamage.toFixed(0)}`);
                             }
                         }
-                    }
-                }
 
-            } catch (error) { // <-- Ловим ошибку ВНУТРИ update
+                        // --- Применяем бонусы/способности БОМБАРДЫ ---
+                        if (this.type === 'aoe') {
+                            // Урон основной цели уже учтен в this.damage
+                            // Радиус и урон AoE учтены в this.aoeRadius/Damage
+                            // Стан (Контузия)
+                            if (this.hasConcussionStun) {
+                                projectileStunFactor = this.stunFactor;
+                                projectileStunDuration = this.stunDuration;
+                                console.log(`Bombard applies Stun: Factor=${projectileStunFactor}, Duration=${projectileStunDuration}`);
+                            }
+                        }
+
+                        // --- Применяем бонусы/способности ПУШКИ ---
+                        if (this.type === 'standard') {
+                            // Шрапнель
+                            if (this.hasShrapnel) {
+                                finalAoeRadius = Math.max(finalAoeRadius, 15);
+                                finalAoeDamage = Math.max(finalAoeDamage, Math.floor(finalDamage * 0.15));
+                            }
+                            // Двойной выстрел (сработает *после* этого выстрела)
+                            if (this.hasDoubleTap && Math.random() < 0.15) { // 15% шанс
+                                console.log(`Tower ${this.type}: Double Tap triggered!`);
+                                this.fireCooldown = 0.05; // Очень короткий кулдаун для второго выстрела
+                            }
+                        }
+
+                        // --- Применяем бонусы/способности ЛЬДА ---
+                        if (this.type === 'slow') {
+                            // Ледяной Осколок
+                            if (this.hasIceSplash) {
+                                finalAoeRadius = Math.max(finalAoeRadius, 25);
+                                finalAoeDamage = Math.max(finalAoeDamage, 5); // Урон осколка
+                            }
+                            // Глубокая заморозка уже учтена в baseSlowFactor/Duration
+                        }
+
+                        // --- Создаем данные для снаряда ---
+                        result = {
+                            projectileData: {
+                                startX: this.worldX, startY: this.worldY, target: this.target,
+                                damage: Math.round(finalDamage),
+                                speed: this.projectileSpeed,
+                                colorRGBA: this.projectileColorRGBA, baseSize: this.projectileBaseSize,
+                                aoeRadius: finalAoeRadius, aoeDamage: Math.round(finalAoeDamage),
+                                slowFactor: finalSlowFactor, slowDuration: finalSlowDuration,
+                                stunFactor: projectileStunFactor, stunDuration: projectileStunDuration,
+                                isCrit: isCrit,
+                                // --- VVV Передаем флаг ледяного эффекта VVV ---
+                                isIceEffect: (this.type === 'slow')
+                                // --- ^^^ ---
+                            }
+                        };
+
+                        if (result?.projectileData) {
+                            // Логируем ТОЛЬКО для башни slow, чтобы не засорять консоль
+                            if (this.type === 'slow') {
+                                console.log(`%cTower ${this.type} creating projectileData:`, 'color: magenta; font-weight: bold;', result.projectileData);
+                            }
+                        }
+
+                    } // конец else (цель активна)
+                } // конец if (есть цель и кд прошел)
+
+            } catch (error) {
                 console.error(`!!!!!!!! ERROR inside Tower ${this.type} update !!!!!!!!!!`);
                 console.error(error);
-                // Важно: НЕ прерываем выполнение здесь, чтобы другие башни могли обновиться,
-                // но эта башня, вероятно, перестанет работать корректно.
-                // Можно добавить флаг `this.isBroken = true`, чтобы не пытаться ее обновлять дальше.
+                // Можно установить флаг this.isBroken = true;
             }
 
-            //console.log(`Tower ${this.type} update end. Target: ${this.target ? 'Exists' : 'None'}, Cooldown: ${this.fireCooldown.toFixed(2)}`); // <-- ЛОГ В КОНЦЕ
-            return result; // Возвращаем накопленный результат (или null)
-
+            return result; // Возвращаем данные для снаряда/ресурсов или null
         } // Конец update
 
         /**
          * Ищет цель в радиусе атаки согласно текущему режиму (this.targetingMode).
+         * @param {Array<Mouse>} enemies - Список врагов, которых ЭТА башня МОЖЕТ атаковать (уже отфильтрован по типу).
          */
         findTarget(enemies) {
+            if (this.type === 'melee' && this.hasMeleeCleave) {
+                const rangeSq = this.range * this.range;
+                for (const enemy of enemies) {
+                    if (!enemy.isActive) continue;
+                    const dx = enemy.worldX - this.worldX;
+                    const dy = enemy.worldY - this.worldY;
+                    if ((dx * dx + dy * dy) <= rangeSq) {
+                        this.target = enemy; // Устанавливаем *любого* врага в радиусе как флаг, что есть кого бить
+                        return; // Нашли первого - достаточно
+                    }
+                }
+                this.target = null; // Никого не нашли
+                return;
+            }
+
             let bestTarget = null;
-            // Используем ТЕКУЩУЮ дальность this.range
-            const rangeSq = this.range * this.range;
+            const rangeSq = this.range * this.range; // Используем ТЕКУЩУЮ дальность
 
-            // Переменные для критериев выбора
-            let minDistanceSq = Infinity; // Для 'nearest'
-            let maxHealth = -1;          // Для 'strongest'
-            // Добавьте другие, если нужно (e.g., minHealth = Infinity для 'weakest')
+            let minDistanceSq = Infinity;
+            let maxHealth = -1;
+            // --- Для AIR_PRIORITY ---
+            let bestAirTarget = null;      // Лучший воздушный
+            let minAirDistanceSq = Infinity; // Ближайший воздушный (пока)
+            let bestGroundTarget = null; // Лучший наземный (запасной)
+            let minGroundDistanceSq = Infinity; // Ближайший наземный
+            // -------------------------
 
-            for (const enemy of enemies) {
+            for (const enemy of enemies) { // Идем по УЖЕ отфильтрованным врагам
                 if (!enemy.isActive) {
-                    continue; // Пропускаем неактивных врагов
+                    continue; // Пропускаем неактивных
                 }
 
                 const dx = enemy.worldX - this.worldX;
                 const dy = enemy.worldY - this.worldY;
                 const distanceSq = dx * dx + dy * dy;
 
-                // Сначала проверяем, находится ли враг ВООБЩЕ в радиусе
+                // 1. Проверка на РАДИУС
                 if (distanceSq <= rangeSq) {
-                    // Теперь применяем логику выбора в зависимости от режима
+                    // 2. Проверка по РЕЖИМУ выбора цели
                     switch (this.targetingMode) {
                         case TARGETING_MODES.NEAREST:
                             if (distanceSq < minDistanceSq) {
@@ -359,25 +667,61 @@
                                 bestTarget = enemy;
                             }
                             break;
-                        // Добавьте сюда case для других режимов, если они появятся
-                        default: // По умолчанию - ближайший (на всякий случай)
+                        case TARGETING_MODES.AIR_PRIORITY:
+                            // --- VVV Новая логика для AIR_PRIORITY VVV ---
+                            if (enemy.isFlying) {
+                                // Это воздушный враг
+                                // Пока выбираем ближайшего воздушного
+                                if (distanceSq < minAirDistanceSq) {
+                                    minAirDistanceSq = distanceSq;
+                                    bestAirTarget = enemy;
+                                }
+                            } else {
+                                // Это наземный враг, рассматриваем как запасной вариант
+                                // Пока выбираем ближайшего наземного
+                                if (distanceSq < minGroundDistanceSq) {
+                                    minGroundDistanceSq = distanceSq;
+                                    bestGroundTarget = enemy;
+                                }
+                            }
+                            // Выбор bestTarget произойдет после цикла
+                            // --- ^^^ ---
+                            break;
+                        default: // Default nearest
                             if (distanceSq < minDistanceSq) {
                                 minDistanceSq = distanceSq;
                                 bestTarget = enemy;
                             }
                             break;
-                    }
+                    } // Конец switch
                 } // Конец if (distanceSq <= rangeSq)
-            } // Конец for (const enemy of enemies)
+            } // Конец цикла for (const enemy of enemies)
+
+            // --- VVV Финальное присваивание цели для AIR_PRIORITY VVV ---
+            if (this.targetingMode === TARGETING_MODES.AIR_PRIORITY) {
+                // Если нашли воздушную цель, выбираем её. Иначе выбираем лучшую наземную.
+                bestTarget = bestAirTarget || bestGroundTarget;
+                /*
+                if (bestAirTarget) {
+                    console.log(`AIR_PRIORITY: Found AIR target (Dist: ${Math.sqrt(minAirDistanceSq).toFixed(0)})`);
+                } else if (bestGroundTarget) {
+                    console.log(`AIR_PRIORITY: No AIR targets found. Found GROUND target (Dist: ${Math.sqrt(minGroundDistanceSq).toFixed(0)})`);
+                } else {
+                     console.log(`AIR_PRIORITY: No targets found.`);
+                }
+                */
+            }
+            // --- ^^^ ---
 
             this.target = bestTarget; // Присваиваем найденную цель (или null)
-        }
+        } // Конец findTarget
 
+        // Геттеры для координат
         get x() { return this.worldX; }
         get y() { return this.worldY; }
 
     } // Конец класса Tower
 
     window.Tower = Tower;
-    console.log("Tower class loaded (WebGL version, Resource/Buff support).");
+    console.log("Tower class loaded (WebGL version, Resource/Buff/Targeting support).");
 })();

@@ -7,25 +7,66 @@
     <link rel="stylesheet" href="css/style.css">
     <!-- Библиотека gl-matrix -->
     <script src="gl-matrix-min.js"></script>
+    <script src="cytoscape.min.js"></script>
     <!-- SDK Яндекс Игр -->
     <script src="https://yandex.ru/games/sdk/v2"></script>
 </head>
 <body>
+
 <!-- ========= ГЛАВНОЕ МЕНЮ ========= -->
 <div id="main-menu" class="menu-screen visible">
-    <button id="start-new-game-button">Новая игра</button>
+    <div id="player-coins">
+        💰 <span id="coins-value">0</span>
+    </div>
+    <!-- <button id="start-new-game-button">Новая игра</button> <<<=== КНОПКА УДАЛЕНА ===>>> -->
     <button id="continue-game-button" class="hidden">Продолжить</button>
     <button id="level-select-button">Выбрать уровень</button>
+    <button id="skills-button">Улучшения</button>
+    <button id="shop-button">Магазин</button>
     <button id="settings-button">Настройки</button>
 </div>
 
-<!-- ========= ЭКРАН ВЫБОРА УРОВНЯ ========= -->
-<div id="level-select-screen" class="menu-screen hidden">
-    <h2>Выбор уровня</h2>
-    <div id="level-grid">
-        <!-- Уровни генерируются JS -->
+<!-- ========= VVV ОКНО УЛУЧШЕНИЙ (НОВЫЙ ОВЕРЛЕЙ) VVV ========= -->
+<div id="skills-overlay" class="overlay hidden">
+    <div class="overlay-content skills-content"> <!-- Используем класс skills-content -->
+        <button id="skills-overlay-close-button" class="overlay-close-button" title="Закрыть улучшения">×</button>
+        <h2 id="skills-overlay-title">Улучшения</h2> <!-- Заголовок будет меняться -->
+        <div id="skills-display-area">
+            <!-- Сюда будет динамически добавляться либо список, либо дерево -->
+            <p>Загрузка...</p>
+        </div>
+        <!-- Кнопка "Назад" будет добавляться динамически при показе дерева -->
+    </div> <!-- Конец overlay-content -->
+</div> <!-- Конец skills-overlay -->
+<!-- ========= ^^^ КОНЕЦ ОКНА УЛУЧШЕНИЙ ^^^ ========= -->
+
+
+<!-- ========= VVV МОДАЛЬНОЕ ОКНО ДЕТАЛЕЙ УЛУЧШЕНИЯ VVV ========= -->
+<div id="upgrade-details-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+        <button id="upgrade-details-close-button" class="modal-close-button" title="Закрыть детали">×</button>
+        <h3 id="upgrade-details-title">Детали улучшения</h3>
+        <div id="upgrade-details-body">
+            <!-- Содержимое будет заполнено JS -->
+            <p>Загрузка...</p>
+        </div>
+        <div id="upgrade-details-footer">
+            <!-- Кнопка Купить/Улучшить будет здесь -->
+        </div>
     </div>
-    <button id="level-select-back-button">Назад</button>
+</div>
+<!-- ========= ^^^ КОНЕЦ МОДАЛЬНОГО ОКНА ^^^ ========= -->
+
+<!-- ========= ЭКРАН ВЫБОРА УРОВНЯ (ТЕПЕРЬ ОВЕРЛЕЙ) ========= -->
+<div id="level-select-overlay" class="overlay hidden"> <!-- Изменили ID и классы -->
+    <div class="overlay-content level-select-content"> <!-- Добавили вложенный div -->
+        <button id="level-select-overlay-close-button" class="overlay-close-button" title="Закрыть выбор уровня">×</button> <!-- Добавили кнопку закрыть -->
+        <h2>Выбор уровня</h2>
+        <div id="level-grid">
+            <!-- Уровни генерируются JS -->
+        </div>
+        <button id="level-select-back-button">Назад</button> <!-- Кнопка "Назад" остается внутри -->
+    </div>
 </div>
 
 <!-- ========= ОКНО НАСТРОЕК (ОВЕРЛЕЙ) ========= -->
@@ -54,35 +95,67 @@
                 </div>
                 <button id="mute-toggle-button">Выкл. звук</button>
             </div>
-            <!-- Правая колонка: Графика -->
-            <div class="settings-column" id="settings-graphics">
-                <h3>Графика</h3>
-                <div class="setting-item">
-                    <label for="quality-toggle">Качество:</label>
-                    <select id="quality-toggle" name="quality">
-                        <option value="high" selected>Высокое</option>
-                        <option value="low">Низкое</option>
-                    </select>
+                <!-- Правая колонка: Графика -->
+                <div class="settings-column" id="settings-graphics">
+                    <h3>Графика</h3>
+                    <div class="setting-item">
+                        <label for="quality-toggle">Качество:</label>
+                        <select id="quality-toggle" name="quality">
+                            <option value="high" selected>Высокое</option>
+                            <option value="low">Низкое</option>
+                        </select>
+                    </div>
+                    <!-- ЭЛЕМЕНТ ДЛЯ FPS с кастомным чекбоксом -->
+                    <div class="setting-item setting-item-checkbox">
+                        <label for="show-fps-toggle">Показывать FPS:</label>
+                        <input type="checkbox" id="show-fps-toggle" name="show-fps">
+                        <span class="custom-checkbox-display"
+                              onclick="this.previousElementSibling.click();"></span>
+                    </div>
+                    <div class="setting-item setting-item-checkbox">
+                        <label for="pause-anim-toggle">Анимация на паузе:</label>
+                        <input type="checkbox" id="pause-anim-toggle" name="pause-anim">
+                        <span class="custom-checkbox-display"
+                              onclick="this.previousElementSibling.click();"></span>
+                    </div>
+                    <!-- VVV НОВЫЙ ЧЕКБОКС ДЛЯ АВТО СКОРОСТИ x1 VVV -->
+                    <div class="setting-item setting-item-checkbox">
+                        <label for="auto-speed-x1-toggle">Авто x1 после волны:</label>
+                        <input type="checkbox" id="auto-speed-x1-toggle" name="auto-speed-x1">
+                        <span class="custom-checkbox-display"
+                              onclick="this.previousElementSibling.click();"></span>
+                    </div>
+                    <!-- ^^^ КОНЕЦ НОВОГО ЧЕКБОКСА ^^^ -->
+                    <!-- Добавь другие настройки графики -->
                 </div>
-                <!-- ЭЛЕМЕНТ ДЛЯ FPS с кастомным чекбоксом -->
-                <div class="setting-item setting-item-checkbox">
-                    <label for="show-fps-toggle">Показывать FPS:</label>
-                    <input type="checkbox" id="show-fps-toggle" name="show-fps">
-                    <span class="custom-checkbox-display"
-                          onclick="this.previousElementSibling.click();"></span>
-                </div>
-                <div class="setting-item setting-item-checkbox">
-                    <label for="pause-anim-toggle">Анимация на паузе:</label>
-                    <input type="checkbox" id="pause-anim-toggle" name="pause-anim">
-                    <span class="custom-checkbox-display"
-                          onclick="this.previousElementSibling.click();"></span>
-                </div>
-                <!-- Добавь другие настройки графики -->
-            </div>
-        </div>
-    </div>
-</div>
+        </div> <!-- Конец settings-container -->
+
+        <!-- VVV НОВАЯ КНОПКА СБРОСА ПРОГРЕССА VVV -->
+        <button id="reset-progress-button" class="settings-action-button hidden" title="Сбросить только звезды и разблокированные уровни">
+            Сбросить прогресс уровней
+        </button>
+        <!-- ^^^ КОНЕЦ НОВОЙ КНОПКИ ^^^ -->
+
+    </div> <!-- Конец overlay-content -->
+</div> <!-- Конец settings-overlay -->
 <!-- ========= КОНЕЦ ОКНА НАСТРОЕК ========= -->
+
+<!-- ========= VVV ОКНО МАГАЗИНА (ОВЕРЛЕЙ) VVV ========= -->
+<div id="shop-overlay" class="overlay hidden">
+    <div class="overlay-content shop-content"> <!-- Используем shop-content для стилизации -->
+        <button id="shop-overlay-close-button" class="overlay-close-button" title="Закрыть магазин">×</button>
+        <h2>Магазин Башен</h2>
+        <div class="current-coins-shop"> <!-- Показываем монеты в магазине -->
+            Ваши монеты: 💰 <span id="shop-coins-value">0</span>
+        </div>
+        <div id="shop-grid">
+            <!-- Карточки башен будут генерироваться здесь JS -->
+            <p>Загрузка товаров...</p>
+        </div>
+        <!-- Можно добавить кнопку "Назад", если нужно, но крестика обычно достаточно -->
+    </div> <!-- Конец overlay-content -->
+</div> <!-- Конец shop-overlay -->
+<!-- ========= ^^^ КОНЕЦ ОКНА МАГАЗИНА ^^^ ========= -->
 
 <!-- ========= ИГРОВОЙ КОНТЕЙНЕР (изначально скрыт) ========= -->
 <div id="game-container" class="hidden">
@@ -95,9 +168,7 @@
             <p>Загрузка башен...</p>
         </div>
     </div>
-    <button id="toggle-tower-panel-button" class="ui-button toggle-panel-button" title="Показать/скрыть башни">
-        < <!-- Или иконка FontAwesome, SVG и т.д. -->
-    </button>
+    <button id="toggle-tower-panel-button" class="toggle-panel-button" title="Скрыть/показать панель">❯</button>
     <!-- Игровой UI (Новая структура с общим контейнером) -->
     <div id="ui-layer">
         <div class="ui-top-container"> <!-- Общий контейнер -->
@@ -111,6 +182,9 @@
             <div id="ui-center-stats">
                 <span class="ui-label">Ресурсы: <span id="ui-resources">100</span></span>
                 <span class="ui-label">Здоровье: <span id="ui-health">20</span></span>
+                <span id="ui-shield-container" class="ui-label hidden"> <!-- Изначально скрыт -->
+                        Щит: <span id="ui-shield">0/0</span>
+                </span>
                 <span class="ui-label"><span id="ui-wave-info">Ожидание...</span></span>
             </div>
 
@@ -145,7 +219,13 @@
     <div class="overlay-content">
         <h2>Победа!</h2>
         <p>Уровень пройден!</p>
-        <!-- Здесь можно добавить показ звезд или счета -->
+        <div id="win-screen-stars" class="stars-indicators win-screen-stars">
+            <!-- Звезды будут добавлены сюда JS -->
+            <span>☆</span><span>☆</span><span>☆</span> <!-- Заглушка -->
+        </div>
+        <!-- VVV НОВЫЙ БЛОК ДЛЯ НАГРАДЫ VVV -->
+        <p class="win-reward-text">Награда: <span id="win-screen-reward">💰 0</span></p>
+        <!-- ^^^ КОНЕЦ БЛОКА НАГРАДЫ ^^^ -->
         <div class="button-container">
             <button id="win-retry-button">Ещё раз</button>
             <button id="win-next-level-button">Следующий</button>
@@ -167,18 +247,18 @@
     </div>
 </div>
 
-<!-- Подключение скриптов игры (в правильном порядке) -->
-<script src="gl-matrix-min.js"></script>
-<script src="https://yandex.ru/games/sdk/v2"></script>
-<script src="js/path.js"></script>
-<script src="js/projectile.js"></script>
-<script src="js/mouse.js"></script>
-<script src="js/tower.js"></script>
-<script src="js/WaveManager.js"></script>
-<script src="js/GameRenderer.js"></script>
-<script src="js/game.js"></script>
-<!-- <script src="js/AudioManager.js"></script> -->
-<script src="js/main.js"></script> <!-- main.js идет последним -->
+
+
+<!-- ПРАВИЛЬНЫЙ ПОРЯДОК -->
+<script src="js/AudioManager.js"></script>
+<script src="js/main.js"></script>       <!-- main.js грузится РАНЬШЕ -->
+<script src="js/WaveManager.js"></script> <!-- Зависит от AudioManager? Нет. Нужен для Game -->
+<script src="js/mouse.js"></script>      <!-- Нужен для Game -->
+<script src="js/tower.js"></script>      <!-- Зависит от main.js (TOWER_TYPES, BUFF_TYPES) -->
+<script src="js/projectile.js"></script> <!-- Нужен для Game -->
+<script src="js/GameRenderer.js"></script> <!-- Нужен для Game -->
+<script src="js/game.js"></script>          <!-- Зависит от многих предыдущих -->
+<!-- Основной скрипт (теперь он не последний, но запускает все равно main()) -->
 
 </body>
 </html>

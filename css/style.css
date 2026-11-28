@@ -8,6 +8,12 @@
 html {
     height: 100%; /* Для корректной работы height: 100% у body */
     font-size: 16px; /* Базовый размер для rem */
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -21,12 +27,12 @@ body {
     position: relative; /* Для позиционирования оверлеев */
 
     /* Запрет выделения текста */
-    user-select: none;
-    -webkit-user-select: none;
-    -moz-user-select: none;
-    -ms-user-select: none;
-    -webkit-touch-callout: none;
-    -webkit-tap-highlight-color: transparent;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    -moz-user-select: none !important;
+    -ms-user-select: none !important;
+    -webkit-touch-callout: none !important;
+    -webkit-tap-highlight-color: transparent !important;
 }
 
 h1, h2, h3 {
@@ -38,11 +44,18 @@ h1, h2, h3 {
 button {
     font-family: inherit;
     cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 /* --- Стили для скрытия/показа элементов --- */
 .hidden {
     display: none !important;
+    user-select: none;
 }
 .visible {
     display: flex !important; /* По умолчанию flex для меню */
@@ -66,6 +79,12 @@ button {
     z-index: 100; /* Базовый z-index для меню */
     text-align: center;
     overflow-y: auto; /* Прокрутка, если контент не влезает */
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 /* --- Стили кнопок меню (Общие) --- */
@@ -221,7 +240,8 @@ button {
 
 /* Скрываем стандартный чекбокс */
 #show-fps-toggle, /* FPS чекбокс */
-#pause-anim-toggle /* Анимация паузы чекбокс */
+#pause-anim-toggle, /* Анимация паузы чекбокс */
+#auto-speed-x1-toggle /* <-- ДОБАВЛЕНО: Авто x1 чекбокс */
 {
     opacity: 0;
     position: absolute;
@@ -251,8 +271,10 @@ label[for="show-fps-toggle"]:hover + .custom-checkbox-display {
     border-color: #ccc;
 }
 
+/* Эффект при checked для SPAN */
 #show-fps-toggle:checked + .custom-checkbox-display,
-#pause-anim-toggle:checked + .custom-checkbox-display /* Добавили для второго */
+#pause-anim-toggle:checked + .custom-checkbox-display, /* Добавили для второго */
+#auto-speed-x1-toggle:checked + .custom-checkbox-display /* <-- ДОБАВЛЕНО: Для третьего */
 {
     background-color: #2a7fbb;
     border-color: #77c7ff;
@@ -260,7 +282,8 @@ label[for="show-fps-toggle"]:hover + .custom-checkbox-display {
 
 /* Добавляем галочку внутрь SPAN с помощью ::after */
 #show-fps-toggle:checked + .custom-checkbox-display::after,
-#pause-anim-toggle:checked + .custom-checkbox-display::after /* Добавили для второго */
+#pause-anim-toggle:checked + .custom-checkbox-display::after, /* Добавили для второго */
+#auto-speed-x1-toggle:checked + .custom-checkbox-display::after /* <-- ДОБАВЛЕНО: Для третьего */
 {
     content: "✔"; /* Символ галочки */
     position: absolute;
@@ -291,6 +314,12 @@ input, textarea, select {
     position: relative;
     width: 100%;
     height: 100%;
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
     /* background-color: rgba(0, 0, 255, 0.1); */
 }
 
@@ -845,10 +874,11 @@ input, textarea, select {
 .tower-description {
     font-size: 0.85em; color: #ccc; margin-bottom: 0; line-height: 1.3; /* Убрал нижний отступ */
     /* Можно добавить ограничение по строкам */
-    display: -webkit-box;
-    -webkit-line-clamp: 2; /* Максимум 2 строки */
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    display: -webkit-box;        /* Необходимо для line-clamp */
+    -webkit-box-orient: vertical; /* Необходимо для line-clamp */
+    overflow: hidden;            /* Необходимо для line-clamp */
+    -webkit-line-clamp: 2;       /* Старая версия для Safari/Chrome */
+    line-clamp: 2;               /* Стандартная версия */
 }
 
 .upgrade-panel {
@@ -968,15 +998,13 @@ input, textarea, select {
     padding-bottom: 3px;
 }
 
-.current-stats-list {
+.current-stats-list { /* Общие стили для li и базового UL */
     list-style: none;
     padding: 0;
-    margin: 0;
-    font-size: 0.85em; /* Чуть крупнее, чем статы апгрейда */
+    margin: 0 0 10px 0; /* Добавляем нижний отступ по умолчанию */
+    font-size: 0.85em;
 }
-
-/* Используем те же стили для строк, что и в tower-bottom */
-.current-stats-list li {
+.current-stats-list li { /* Стили для обычных статов */
     display: flex;
     justify-content: space-between;
     align-items: baseline;
@@ -984,18 +1012,42 @@ input, textarea, select {
     line-height: 1.4;
 }
 
-.current-stats-list .stat-label {
-    color: #ccc; /* Ярче, чем у апгрейда */
-    margin-right: 10px;
+.current-stats-list .stat-label { color: #ccc; margin-right: 10px; flex-shrink: 0; }
+.current-stats-list .stat-value { font-weight: bold; color: #fff; text-align: right; }
+
+/* --- Стили для списка Модификаций --- */
+.modifications-list {
+    margin-top: 12px; /* Отступ сверху от предыдущего блока */
+    padding-top: 8px; /* Отступ внутри */
+    border-top: 1px solid rgba(100, 150, 255, 0.3); /* Синеватая линия-разделитель */
 }
 
-.current-stats-list .stat-value {
+.modifications-title { /* Стиль для заголовка "Активные модификации:" */
+    font-size: 0.9em;
+    color: #add8e6; /* Светло-голубой */
+    margin: 0 0 5px 0;
     font-weight: bold;
-    color: #fff;
-    text-align: right;
+    text-align: center;
 }
 
-.targeting-mode-selector {
+.modifications-list .modification-item { /* Стиль для строки модификации */
+    justify-content: center; /* Центрируем текст */
+    margin-bottom: 2px; /* Меньший отступ */
+    padding: 2px 0;
+    /* Убираем разделитель внутри списка модификаций */
+    /* border-top: 1px dashed rgba(255, 255, 255, 0.1); */
+}
+
+.modifications-list .modification-value { /* Стиль для текста модификации */
+    color: #90ee90; /* Светло-зеленый */
+    font-weight: normal;
+    font-style: italic;
+    text-align: center;
+    width: 100%;
+}
+
+.targeting-mode-selector,
+.buff-type-selector {
     margin-top: 8px;
     padding-top: 8px;
     border-top: 1px solid rgba(255, 255, 255, 0.2);
@@ -1007,10 +1059,17 @@ input, textarea, select {
 
 .current-mode-label {
     color: #ccc;
+    margin-right: 5px; /* Отступ от кнопок */
+}
+
+.mode-buttons {
+    display: flex;
+    gap: 4px; /* Небольшой промежуток между кнопками */
+    flex-direction: column;
 }
 
 .mode-buttons button {
-    margin-left: 5px;
+    margin-left: 0; /* Убираем левый margin, используем gap */
     padding: 3px 6px;
     font-size: 0.85em;
     cursor: pointer;
@@ -1018,6 +1077,7 @@ input, textarea, select {
     color: white;
     border: 1px solid #777;
     border-radius: 3px;
+    transition: background-color 0.15s;
 }
 
 .mode-buttons button:hover:not(:disabled) {
@@ -1036,6 +1096,344 @@ input, textarea, select {
     background-color: #444;
 }
 
+.sell-tower-button {
+    display: block; /* Чтобы занимала всю ширину */
+    width: 95%; /* Ширина относительно родителя (infoPanel) */
+    max-width: 250px; /* Ограничение максимальной ширины */
+    margin: 10px auto 5px auto; /* Отступы сверху/снизу, авто по бокам для центрирования */
+    padding: 8px 5px;
+    font-size: 0.95rem;
+    font-weight: bold;
+    background-color: #c62828; /* Предупреждающий красный */
+    color: #eee;
+    border: 1px solid #ef5350; /* Светлее красная граница */
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.1s ease, box-shadow 0.2s ease;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.25);
+    text-align: center; /* Центрируем текст */
+}
+
+.sell-tower-button:hover {
+    background-color: #d32f2f; /* Темнее красный при наведении */
+    transform: translateY(-1px);
+    box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+}
+
+.sell-tower-button:active {
+    background-color: #b71c1c; /* Еще темнее при нажатии */
+    transform: translateY(0px);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+/* Стиль для цены продажи внутри кнопки */
+.sell-price {
+    color: #ffd54f; /* Желтоватый для цены */
+    margin-left: 5px;
+    font-weight: normal; /* Обычный шрифт для цены */
+    font-size: 0.9em; /* Чуть меньше основного текста кнопки */
+}
+
+
+/* ========================================= */
+/* ===       СТИЛИ ОКНА УЛУЧШЕНИЙ        === */
+/* ========================================= */
+
+/* Контентный блок внутри оверлея улучшений */
+.skills-content {
+    /* Наследует базовые стили .overlay-content */
+    max-width: 650px; /* Ширина как у настроек или чуть больше */
+    display: flex;
+    flex-direction: column;
+    align-items: center; /* Центрируем заголовок и контейнер */
+}
+
+/* Область отображения (список или дерево) */
+#skills-display-area {
+    width: 100%;
+    margin-top: 15px;
+    padding: 10px;
+    background-color: rgba(0, 0, 0, 0.1);
+    border-radius: 8px;
+    min-height: 300px; /* Минимальная высота для контента */
+    max-height: 70vh; /* Ограничение высоты для прокрутки */
+    overflow-y: auto;
+    /* Стилизация скроллбара (опционально) */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) rgba(0, 0, 0, 0.3);
+}
+
+/* Webkit скроллбар */
+#skills-display-area::-webkit-scrollbar { width: 8px; }
+#skills-display-area::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.3); border-radius: 4px; }
+#skills-display-area::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.3); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
+#skills-display-area::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.5); }
+
+/* Элемент в списке улучшаемых объектов */
+.skill-list-item {
+    background-color: #444;
+    border: 1px solid #666;
+    border-radius: 6px;
+    padding: 12px 15px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s, transform 0.1s;
+}
+.skill-list-item:hover {
+    background-color: #555;
+    border-color: #888;
+    transform: scale(1.01);
+}
+.skill-list-item:last-child {
+    margin-bottom: 0;
+}
+
+.skill-item-icon {
+    font-size: 1.8rem; /* Размер иконки */
+    width: 40px;
+    text-align: center;
+    flex-shrink: 0;
+    opacity: 0.9;
+}
+
+.skill-item-name {
+    font-size: 1.1rem;
+    font-weight: 500;
+    color: #eee;
+    flex-grow: 1; /* Занимает оставшееся место */
+}
+
+.skill-item-progress { /* Для будущего отображения прогресса прокачки */
+    font-size: 0.9rem;
+    color: #aaa;
+    white-space: nowrap;
+}
+
+/* Стили для дерева улучшений (пока заглушка) */
+.upgrade-tree-container {
+    /* Сюда позже добавим стили для отображения дерева */
+    padding: 10px;
+    text-align: center;
+    color: #ccc;
+}
+
+/* Кнопка "Назад" в дереве улучшений */
+.skills-back-button {
+    /* Стили копируем из кнопок меню */
+    margin-top: 20px;
+    padding: 10px 20px;
+    font-size: 1rem;
+    min-width: 150px;
+    cursor: pointer;
+    background-color: #444;
+    color: #eee;
+    border: 1px solid #666;
+    border-radius: 5px;
+    transition: background-color 0.2s ease, transform 0.1s ease;
+}
+.skills-back-button:hover {
+    background-color: #555;
+    transform: translateY(-1px);
+}
+
+/* ========================================= */
+/* === СТИЛИ ДЛЯ ДЕРЕВА УЛУЧШЕНИЙ (Cytoscape) === */
+/* ========================================= */
+
+/* Контейнер для графа Cytoscape */
+#cy-upgrade-tree {
+    background-color: rgba(10, 10, 15, 0.4); /* Темный фон для графа */
+    border-radius: 6px;
+    border: 1px solid rgba(150, 150, 180, 0.2);
+}
+
+/* Стили для Кнопки Назад (остаются без изменений) */
+.skills-back-button {
+    margin-top: 15px; /* Отступ от области графа */
+    /* ... остальные стили кнопки ... */
+}
+
+/* Стили для основного контента оверлея улучшений (возможно, подкорректировать padding) */
+.skills-content {
+    padding-bottom: 20px; /* Уменьшаем нижний padding, если кнопка "Назад" снаружи */
+}
+
+/* Убедимся, что область отображения занимает нужное место */
+#skills-display-area {
+    /* min-height и max-height уже заданы */
+    height: 65vh; /* Можно задать высоту явно */
+}
+
+/* ========================================= */
+/* === СТИЛИ МОДАЛЬНОГО ОКНА УЛУЧШЕНИЙ === */
+/* ========================================= */
+
+/* Оверлей для модального окна */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.75); /* Темнее, чем обычный оверлей */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 500; /* Выше оверлея улучшений */
+    padding: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease-in-out;
+}
+.modal-overlay.visible {
+    opacity: 1;
+    pointer-events: auto;
+    display: flex !important; /* Переопределяем hidden */
+}
+
+/* Контент модального окна */
+.modal-content {
+    background-color: #333; /* Фон контента */
+    padding: 25px 30px 30px 30px;
+    border-radius: 8px;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.5);
+    position: relative;
+    max-width: 500px; /* Ширина окна */
+    width: 90%;
+    max-height: 85vh; /* Ограничение высоты */
+    overflow-y: auto; /* Прокрутка, если контент не влезает */
+    color: #eee;
+    border-top: 4px solid #557; /* Цветная полоска сверху */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) rgba(0, 0, 0, 0.3);
+}
+/* Webkit скроллбар */
+.modal-content::-webkit-scrollbar { width: 6px; }
+.modal-content::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.3); border-radius: 3px; }
+.modal-content::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.3); border-radius: 3px; }
+
+/* Кнопка закрытия модального окна */
+.modal-close-button {
+    position: absolute;
+    top: 6px;
+    right: 10px;
+    background: none;
+    border: none;
+    font-size: 2rem;
+    line-height: 1;
+    color: #aaa;
+    cursor: pointer;
+    padding: 0;
+    transition: color 0.2s;
+}
+.modal-close-button:hover { color: #fff; }
+
+/* Заголовок модального окна */
+#upgrade-details-title {
+    margin-top: 0;
+    margin-bottom: 15px;
+    text-align: center;
+    font-size: 1.4rem;
+    color: #eee;
+    border-bottom: 1px solid #555;
+    padding-bottom: 8px;
+}
+
+/* Тело модального окна (описание и статы) */
+#upgrade-details-body {
+    margin-bottom: 20px;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: #ccc;
+}
+#upgrade-details-body p {
+    margin: 8px 0;
+}
+#upgrade-details-body strong { /* Выделение */
+    color: #fff;
+    font-weight: 600;
+}
+#upgrade-details-body .cost-info { /* Стиль для отображения цены */
+    font-weight: bold;
+    color: #FFD700; /* Золотой */
+}
+#upgrade-details-body .level-info { /* Стиль для уровня */
+    color: #aaa;
+    font-style: italic;
+}
+#upgrade-details-body .requirements { /* Стиль для требований */
+    color: #f88; /* Красноватый */
+    font-size: 0.9em;
+}
+
+
+/* Футер модального окна (для кнопок) */
+#upgrade-details-footer {
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 1px solid #555;
+    text-align: center; /* Центрируем кнопку */
+}
+
+/* Кнопка Купить/Улучшить */
+.upgrade-action-button {
+    padding: 10px 25px;
+    font-size: 1.05rem;
+    font-weight: bold;
+    cursor: pointer;
+    border-radius: 5px;
+    transition: background-color 0.2s, transform 0.1s;
+    min-width: 150px;
+}
+/* Стиль для кнопки "Купить" / "Улучшить" (когда доступно) */
+.upgrade-action-button.buy,
+.upgrade-action-button.upgrade {
+    background-color: #4CAF50; /* Зеленый */
+    color: white;
+    border: 1px solid #81C784;
+}
+.upgrade-action-button.buy:hover:not(:disabled),
+.upgrade-action-button.upgrade:hover:not(:disabled) {
+    background-color: #66BB6A;
+    transform: scale(1.02);
+}
+/* Стиль для неактивной кнопки */
+.upgrade-action-button:disabled {
+    background-color: #555;
+    color: #999;
+    border-color: #777;
+    cursor: not-allowed;
+    opacity: 0.7;
+    transform: none;
+}
+
+/* Стиль для контейнера щита */
+#ui-shield-container {
+    /* Можно добавить отступы, если нужно */
+    /* margin-left: 5px; */
+    transition: opacity 0.3s ease-out; /* Плавное появление/скрытие */
+}
+
+/* Класс hidden уже управляет display: none */
+/* #ui-shield-container.hidden { ... } */
+
+/* Стиль для значения щита */
+#ui-shield {
+    color: #64B5F6; /* Голубоватый цвет для щита */
+    font-weight: bold;
+}
+
+/* Опционально: Изменение цвета при низком значении щита */
+#ui-shield.low {
+    color: #FFB74D; /* Оранжевый, когда щит почти пробит */
+}
+#ui-shield.broken {
+    color: #E57373; /* Красный, когда щит сломан */
+}
+
 
 /* --- Адаптивность --- */
 @media (hover: hover) and (pointer: fine) {
@@ -1045,6 +1443,39 @@ input, textarea, select {
 }
 
 @media (max-width: 900px) { /* Примерный порог для средних экранов */
+
+    .overlay-content {
+        padding: 10px 35px 35px 35px;
+    }
+
+    .skills-content {
+        padding-bottom: 10px;
+    }
+
+    #skills-display-area {
+        margin-top: 0;
+        min-height: 100px;
+    }
+
+    .skills-back-button {
+        margin-top: 0px;
+        font-size: 0.85rem;
+        padding: 5px 20px;
+    }
+    #cy-upgrade-tree {
+        min-height: 100px !important;
+    }
+
+    .menu-screen button:not(.overlay-close-button):not(.speed-button) {
+        margin: 5px !important;
+        font-size: 0.9rem;
+        padding: 10px 20px;
+    }
+
+    #skills-overlay-title{
+        font-size: 1.0rem;
+    }
+
     .panel-title { font-size: 1.1em; }
     .current-stats-list { font-size: 0.7em; }
     .tower-bottom {
@@ -1079,10 +1510,6 @@ input, textarea, select {
     .upgrade-title { font-size: 1.1em; }
     .upgrade-cost { font-size: 1em; }
     .next-stats-list { font-size: 0.75em; }
-}
-
-@media (max-width: 768px) { /* Выбери подходящий breakpoint */
-
     #level-grid {
         display: flex;          /* Используем flexbox для ряда */
         overflow-x: auto;       /* Включаем горизонтальную прокрутку */
@@ -1098,21 +1525,40 @@ input, textarea, select {
         /* Улучшение прокрутки на iOS */
         -webkit-overflow-scrolling: touch;
 
-        /* Опционально: Стилизация полосы прокрутки для WebKit (Chrome, Safari) */
-        &::-webkit-scrollbar {
-            height: 6px; /* Тонкая полоса */
-        }
-        &::-webkit-scrollbar-track {
-            background: rgba(0, 0, 0, 0.2); /* Полупрозрачный трек */
-            border-radius: 3px;
-        }
-        &::-webkit-scrollbar-thumb {
-            background-color: rgba(255, 255, 255, 0.4); /* Полупрозрачный ползунок */
-            border-radius: 3px;
-        }
+        /* Стили скроллбара вынесены из этого правила ниже */
+    }
+
+
+}
+
+@media (max-width: 768px) { /* Выбери подходящий breakpoint */
+
+
+
+    .level-icon .level-name {
+        font-size: 0.7rem;
+    }
+
+    /* --- VVV ИСПРАВЛЕНО: Правила для скроллбара вынесены из #level-grid --- */
+    /* Опционально: Стилизация полосы прокрутки для WebKit (Chrome, Safari) */
+    #level-grid::-webkit-scrollbar {
+        height: 6px; /* Тонкая полоса */
+    }
+    #level-grid::-webkit-scrollbar-track {
+        background: rgba(0, 0, 0, 0.2); /* Полупрозрачный трек */
+        border-radius: 3px;
+    }
+    #level-grid::-webkit-scrollbar-thumb {
+        background-color: rgba(255, 255, 255, 0.4); /* Полупрозрачный ползунок */
+        border-radius: 3px;
+    }
+    /* --- ^^^ --- */
+    .stars-indicators{
+        font-size: 1em;
     }
 
     .level-icon {
+        min-height: 80px;
         flex-shrink: 0;     /* Запрещаем иконкам сжиматься */
         min-width: 130px;       /* Задаем фиксированную ширину (или min-width) */
         margin-right: 10px; /* Добавляем отступ справа между иконками */
@@ -1132,10 +1578,43 @@ input, textarea, select {
         /* Корректируем позицию по высоте, если нужно */
         /* top: calc(50% - 10px); */
     }
+
+    .sell-tower-button {
+        font-size: 0.6rem;
+    }
+
+    .level-icon {
+        min-height: 60px;
+    }
+    .stars-indicators {
+        font-size: 0.8em;
+        margin-top: 0px;
+    }
+
+    .level-icon {
+        padding: 4px 10px;
+    }
+
+    #level-grid {
+        gap: 0px;
+    }
+
+        .next-level-info {
+        font-size: 12px;
+    }
+
+    .mode-buttons button {
+        font-size: 10px !important;
+    }
+    .current-mode-label {
+        color: #ccc;
+        font-size: 10px;
+    }
+
     #tower-selection-panel.panel-hidden + .toggle-panel-button { right: 0; }
     .current-stats-list { font-size: 0.63em; }
     .current-stats-list li { margin-bottom: 2px; }
-    .panel-title { font-size: 1em; }
+    .panel-title { font-size: 0.8em; }
     .upgrade-panel { padding: 8px; }
     .upgrade-title { font-size: 1em; margin-bottom: 8px; }
     .upgrade-cost { font-size: 0.8em; margin-bottom: 10px; }
@@ -1181,4 +1660,559 @@ input, textarea, select {
         margin-right: 0;
         margin-bottom: 0; /* Убрать нижний отступ у метки */
     }
+}
+
+/* --- Стили для динамического фона главного меню (Обновлено) --- */
+
+/* Базовые настройки для фона меню */
+#main-menu {
+    background-size: cover; /* Растягивать фон */
+    background-position: center center; /* Центрировать */
+    background-repeat: no-repeat; /* Не повторять */
+    transition: background-image 0.8s ease-in-out; /* Более плавная смена фона */
+    background-color: transparent; /* Убираем стандартный цвет фона */
+}
+
+/* Опциональный темный оверлей для читаемости (если нужно) */
+/* #main-menu::before { ... } */
+
+/* Классы для разных фонов (используем понятные имена) */
+#main-menu.bg-day-1 { /* День - Вариант 1 */
+    background-image: url('../public/images/sky1.png'); /* <-- Убедитесь, что путь верный! */
+}
+#main-menu.bg-day-2 { /* День - Вариант 2 */
+    background-image: url('../public/images/sky5.png'); /* <-- Убедитесь, что путь верный! */
+}
+#main-menu.bg-sunrise-1 { /* Рассвет - Вариант 1 */
+    background-image: url('../public/images/sky2.png'); /* <-- Убедитесь, что путь верный! */
+}
+#main-menu.bg-sunrise-2 { /* Рассвет - Вариант 2 */
+    background-image: url('../public/images/sky6.png'); /* <-- Убедитесь, что путь верный! */
+}
+#main-menu.bg-sunset-1 { /* Закат - Вариант 1 */
+    background-image: url('../public/images/sky4.png'); /* <-- Убедитесь, что путь верный! */
+}
+#main-menu.bg-sunset-2 { /* Закат - Вариант 2 */
+    background-image: url('../public/images/sky7.png'); /* <-- Убедитесь, что путь верный! */
+}
+#main-menu.bg-night { /* Ночь (один вариант) */
+    background-image: url('../public/images/sky3.png'); /* <-- Убедитесь, что путь верный! */
+}
+#main-menu.bg-special-purple { /* Редкое фиолетовое небо */
+    background-image: url('../public/images/sky8.png'); /* <-- Убедитесь, что путь верный! */
+}
+
+/* Стили для кнопок меню поверх фона (оставляем как было) */
+#main-menu button:not(.overlay-close-button):not(.speed-button) {
+    background-color: rgba(50, 50, 50, 0.8);
+    border: 1px solid rgba(200, 200, 200, 0.5);
+    color: #fff;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+}
+#main-menu button:not(.overlay-close-button):not(.speed-button):hover {
+    background-color: rgba(70, 70, 70, 0.85);
+    border-color: rgba(255, 255, 255, 0.7);
+}
+#main-menu button:not(.overlay-close-button):not(.speed-button):disabled {
+    background-color: rgba(30, 30, 30, 0.7);
+    color: #888;
+    border-color: rgba(100, 100, 100, 0.5);
+    text-shadow: none;
+}
+
+
+/* /* ========================================= */
+/* === СТИЛИ ДЛЯ ОВЕРЛЕЯ ВЫБОРА УРОВНЯ === */
+/* ========================================= */
+
+/* Применяем базовые стили оверлея к новому ID */
+#level-select-overlay {
+    /* Наследует стили из .overlay:
+       position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+       background-color: rgba(0, 0, 0, 0.65);
+       display: flex; justify-content: center; align-items: center;
+       z-index: 200; /* Поверх основного UI, можно поднять до 210, если нужно поверх настроек */
+       padding: 20px;
+       transition: opacity 0.3s ease-out; 
+    opacity: 0; /* Начальная прозрачность для анимации */
+    pointer-events: none; /* Не ловим клики пока невидимы */
+} 
+
+/* Стиль для видимого оверлея */
+#level-select-overlay.visible {
+    opacity: 1;
+    pointer-events: auto; /* Ловим клики */
+    display: flex !important; /* Переопределяем display: none от .hidden */
+}
+
+/* Стили для контентного блока внутри оверлея выбора уровня */
+.level-select-content {
+    /* Наследует базовые стили из .overlay-content:
+       border-radius: 10px; box-shadow: 0 5px 25px rgba(0, 0, 0, 0.4);
+       position: relative; max-height: 90vh; overflow-y: auto; color: #eee; */
+    background-color: #2e2e2e; /* Явно задаем фон */
+    padding: 25px 35px 35px 35px; /* Отступы */
+    border-radius: 10px; /* Скругление */
+    box-shadow: 0 5px 25px rgba(0, 0, 0, 0.4); /* Тень */
+    position: relative; /* Для кнопки закрытия */
+    max-height: 90vh; /* Ограничение высоты */
+    overflow-y: auto; /* Прокрутка если не влезает */
+    color: #eee; /* Цвет текста */
+
+    /* Специфичные стили для контента выбора уровня */
+    max-width: 750px; /* Немного шире, чем настройки, для сетки */
+    width: 90%;
+    display: flex; /* Убедимся, что flex работает */
+    flex-direction: column;
+    align-items: center; /* Центрируем контент */
+}
+
+.level-select-content h2 {
+    text-align: center;
+    margin-top: 5px; /* Отступ сверху */
+    margin-bottom: 20px; /* Отступ снизу */
+    color: #eee;
+}
+
+/* Стили для сетки уровней внутри оверлея */
+#level-grid {
+    /* Наследует базовые стили */
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 15px;
+    padding: 15px;
+    width: 100%; /* Занимает всю ширину контентного блока */
+    margin-bottom: 20px;
+    background-color: rgba(0,0,0,0.1);
+    border-radius: 5px;
+    /* Корректируем максимальную высоту относительно оверлея */
+    max-height: 60vh; /* Макс. высота, чтобы влезало в оверлей */
+    overflow-y: auto; /* Включаем прокрутку для самой сетки */
+    /* Стилизация скроллбара (опционально) */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) rgba(0, 0, 0, 0.3);
+}
+
+/* Webkit скроллбар для сетки */
+#level-grid::-webkit-scrollbar {
+    width: 8px;
+}
+#level-grid::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 4px;
+}
+#level-grid::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.3);
+    border-radius: 4px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+#level-grid::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(255, 255, 255, 0.5);
+}
+
+/* Адаптивная сетка для телефонов */
+@media (max-width: 768px) {
+    #level-grid {
+        display: flex;          /* Используем flexbox для ряда */
+        overflow-x: auto;       /* Включаем горизонтальную прокрутку */
+        overflow-y: hidden;     /* Выключаем вертикальную */
+        white-space: nowrap;    /* Запрещаем перенос элементов */
+        width: 100%;            /* Занимаем всю доступную ширину */
+        max-width: none;        /* Снимаем ограничение ширины */
+        max-height: none;       /* Снимаем ограничение высоты (или задаем фиксированную) */
+        padding: 15px 10px 25px 10px; /* Паддинг, учитывая возможную полосу прокрутки снизу */
+        justify-content: flex-start; /* Выравнивание по началу */
+        box-sizing: border-box;
+        -webkit-overflow-scrolling: touch; /* Улучшение прокрутки на iOS */
+    }
+
+    /* Стилизация скроллбара для WebKit в мобильном режиме */
+    #level-grid::-webkit-scrollbar {
+        height: 6px; /* Тонкая полоса */
+    }
+    #level-grid::-webkit-scrollbar-track {
+        background: rgba(0, 0, 0, 0.2); /* Полупрозрачный трек */
+        border-radius: 3px;
+    }
+    #level-grid::-webkit-scrollbar-thumb {
+        background-color: rgba(255, 255, 255, 0.4); /* Полупрозрачный ползунок */
+        border-radius: 3px;
+    }
+
+    .level-icon {
+        flex-shrink: 0;     /* Запрещаем иконкам сжиматься */
+        min-width: 130px;   /* Задаем фиксированную ширину (или min-width) */
+        margin-right: 10px; /* Добавляем отступ справа между иконками */
+    }
+    .level-icon:last-child {
+        margin-right: 0; /* Убираем отступ у последнего элемента */
+    }
+}
+
+
+/* Кнопка "Назад" внутри оверлея */
+.level-select-content #level-select-back-button {
+    margin-top: 20px; /* Отступ сверху от сетки */
+    /* Стили скопированы из .menu-screen button */
+    padding: 12px 25px;
+    font-size: 1.1rem;
+    min-width: 200px;
+    cursor: pointer;
+    background-color: #444;
+    color: #eee;
+    border: 1px solid #666;
+    border-radius: 5px;
+    transition: background-color 0.2s ease, transform 0.1s ease;
+}
+.level-select-content #level-select-back-button:hover {
+    background-color: #555;
+    transform: translateY(-1px);
+}
+
+/* Стили для новой кнопки закрытия (крестик) */
+#level-select-overlay-close-button {
+    /* Наследует стили из .overlay-close-button */
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    background: none;
+    border: none;
+    font-size: 2.5rem;
+    line-height: 0.8;
+    color: #aaa;
+    cursor: pointer;
+    padding: 0;
+    transition: color 0.2s;
+}
+#level-select-overlay-close-button:hover {
+    color: #fff;
+}
+
+/* ========================================= */
+/* == КОНЕЦ СТИЛЕЙ ДЛЯ ОВЕРЛЕЯ ВЫБОРА УРОВНЯ == */
+/* ========================================= */
+/* <-- Закрывающий комментарий */
+
+/* --- Стили для звезд на экране победы --- */
+.win-screen-stars {
+    /* Используем существующие стили звезд из .stars-indicators */
+    font-size: 3.5em; /* Крупные звезды */
+    margin-top: 10px;    /* Отступ сверху */
+    margin-bottom: 35px; /* Увеличенный отступ снизу */
+    width: 100%; /* Занимают всю ширину для центрирования */
+    /* display: flex; justify-content: center; gap: 2px; line-height: 1; - эти стили должны наследоваться от .stars-indicators */
+}
+
+/* Стили для отдельной звезды (наследуются из .star) */
+/* .win-screen-stars .star { color: #555; display: inline-block; } */
+/* .win-screen-stars .star.filled { color: #FFD700; } */
+
+
+/* --- VVV Добавляем АНИМАЦИЮ VVV --- */
+
+/* Применяем анимацию ко всем звездам внутри .win-screen-stars */
+.win-screen-stars .star {
+    display: inline-block; /* Убедимся, что это инлайн-блок для transform */
+    /* Параметры анимации: имя_анимации длительность функция_сглаживания задержка_перед_стартом направление_заполнения */
+    animation-name: starAppear;          /* Имя нашей анимации */
+    animation-duration: 0.5s;          /* Длительность анимации (полсекунды) */
+    animation-timing-function: ease-out; /* Сглаживание (замедление в конце) */
+    animation-fill-mode: backwards;    /* Применяет стили 0% кадра ДО начала анимации */
+    /* animation-iteration-count: 1; - по умолчанию 1 раз */
+    /* animation-direction: normal; - по умолчанию вперед */
+    /* animation-play-state: running; - по умолчанию запущена */
+
+    /* Важно! Сбрасываем opacity и transform по умолчанию,
+       чтобы они не мешали начальному состоянию из backwards */
+    opacity: 1;
+    transform: scale(1);
+}
+
+/* Добавляем задержку для второй звезды */
+.win-screen-stars .star:nth-child(2) {
+    animation-delay: 0.2s; /* Начнет анимацию через 0.2 секунды */
+}
+
+/* Добавляем задержку для третьей звезды */
+.win-screen-stars .star:nth-child(3) {
+    animation-delay: 0.4s; /* Начнет анимацию через 0.4 секунды */
+}
+
+/* --- ^^^ КОНЕЦ БЛОКА АНИМАЦИИ ^^^ --- */
+
+/* Стили для отдельной звезды (наследуются из .star) */
+/* .win-screen-stars .star { color: #555; display: inline-block; } */
+/* .win-screen-stars .star.filled { color: #FFD700; } */
+
+/* --- Анимация появления звезд --- */
+@keyframes starAppear {
+    /* Начальное состояние (звезда маленькая и почти невидимая) */
+    0% {
+      transform: scale(0.3); /* Маленький размер */
+      opacity: 0.2;         /* Почти прозрачная */
+    }
+    /* Промежуточное состояние (немного больше нормы, для эффекта "отскока") */
+    70% {
+      transform: scale(1.1); /* Чуть больше нормы */
+      opacity: 0.9;
+    }
+    /* Конечное состояние (нормальный размер и полная видимость) */
+    100% {
+      transform: scale(1.0); /* Нормальный размер */
+      opacity: 1.0;         /* Полностью видимая */
+    }
+  }
+
+  /* --- Стили для кнопки сброса прогресса --- */
+.settings-action-button {
+    display: block; /* Чтобы занимала всю строку и можно было центрировать margin'ом */
+    width: auto;    /* Ширина по содержимому */
+    max-width: 320px; /* Ограничим максимальную ширину */
+    margin: 30px auto 15px auto; /* Отступы сверху/снизу, авто слева/справа для центрирования */
+    padding: 10px 20px;
+    font-size: 0.95rem;
+    font-weight: bold;
+    background-color: #b71c1c; /* Предупреждающий красный цвет */
+    color: #eee;
+    border: 1px solid #f05545; /* Светлее красная граница */
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.1s ease, box-shadow 0.2s ease;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+}
+
+.settings-action-button:hover {
+    background-color: #d32f2f; /* Темнее красный при наведении */
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.4);
+}
+
+.settings-action-button:active {
+    background-color: #a01a1a; /* Еще темнее при нажатии */
+    transform: translateY(0px);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+
+/* Убедимся, что hidden работает */
+
+/* --- Стили для отображения монет в Главном Меню --- */
+#player-coins {
+    position: absolute; /* Позиционируем абсолютно */
+    top: 15px;          /* Отступ сверху */
+    right: 20px;         /* Отступ справа */
+    background-color: rgba(0, 0, 0, 0.5); /* Полупрозрачный фон */
+    padding: 8px 15px; /* Внутренние отступы */
+    border-radius: 15px; /* Скругленные углы */
+    color: #FFD700;      /* Золотистый цвет текста */
+    font-size: 1.2rem;   /* Размер шрифта */
+    font-weight: bold;   /* Жирный шрифт */
+    box-shadow: 0 2px 5px rgba(0,0,0,0.3); /* Небольшая тень */
+    z-index: 110;        /* Выше кнопок меню */
+    white-space: nowrap; /* Чтобы текст не переносился */
+}
+
+#player-coins #coins-value {
+    color: #fff; /* Белый цвет для цифр */
+    margin-left: 5px; /* Небольшой отступ от иконки */
+}
+
+/* --- Стили для награды на Экране Победы --- */
+.win-reward-text {
+    font-size: 1.2rem;   /* Крупнее, чем обычный текст */
+    color: #ccc;         /* Светло-серый */
+    margin-top: -10px;   /* Поднимаем ближе к звездам */
+    margin-bottom: 30px; /* Отступ снизу */
+}
+
+#win-screen-reward {
+    font-weight: bold;   /* Жирное значение */
+    color: #FFD700;      /* Золотистый цвет */
+    margin-left: 3px;    /* Отступ от текста "Награда:" */
+}
+
+/* --- Адаптация для маленьких экранов --- */
+@media (max-width: 600px) {
+    #player-coins {
+        top: 10px;
+        right: 10px;
+        font-size: 1rem;
+        padding: 6px 10px;
+    }
+    .win-reward-text {
+        font-size: 1.1rem;
+    }
+}
+
+/* ========================================= */
+/* ===          СТИЛИ МАГАЗИНА           === */
+/* ========================================= */
+
+/* Контейнер контента магазина */
+.shop-content {
+    /* Наследует базовые стили .overlay-content */
+    max-width: 850px; /* Чуть шире для сетки */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* Отображение монет в магазине */
+.current-coins-shop {
+    margin-bottom: 20px;
+    font-size: 1.1rem;
+    color: #ccc;
+    background-color: rgba(0, 0, 0, 0.2);
+    padding: 5px 12px;
+    border-radius: 5px;
+}
+.current-coins-shop #shop-coins-value {
+    font-weight: bold;
+    color: #FFD700; /* Золотой */
+}
+
+/* Сетка товаров */
+#shop-grid {
+    display: grid;
+    /* Адаптивные колонки: мин. 180px, макс. 1fr (равномерно) */
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 18px; /* Расстояние между карточками */
+    padding: 15px;
+    width: 100%;
+    max-height: 65vh; /* Ограничение высоты для прокрутки */
+    overflow-y: auto;
+    background-color: rgba(0,0,0,0.15);
+    border-radius: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) rgba(0, 0, 0, 0.3);
+}
+
+/* Webkit скроллбар для сетки магазина */
+#shop-grid::-webkit-scrollbar { width: 8px; }
+#shop-grid::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.3); border-radius: 4px; }
+#shop-grid::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.3); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
+#shop-grid::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.5); }
+
+/* Карточка товара */
+.shop-item {
+    background-color: #3a3a3a;
+    border: 2px solid #555;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    transition: background-color 0.2s, border-color 0.2s, transform 0.1s;
+    position: relative; /* Для возможных будущих элементов */
+    min-height: 180px; /* Минимальная высота карточки */
+}
+.shop-item:hover {
+    background-color: #454545;
+    border-color: #666;
+    transform: translateY(-2px);
+}
+
+/* Верхняя часть карточки (иконка + название) */
+.shop-item-top {
+    display: flex;
+    align-items: center; /* Выравнивание по центру */
+    gap: 10px;
+    margin-bottom: 10px;
+}
+.shop-item-image {
+    /* Стили копируем из .tower-image */
+    width: 40px;
+    height: 40px;
+    background-color: #555;
+    border: 1px solid #888;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    color: #ccc;
+    border-radius: 3px;
+}
+.shop-item-name {
+    font-weight: bold;
+    font-size: 1.05rem;
+    color: #eee;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-grow: 1; /* Занимает доступное место */
+}
+
+/* Блок характеристик */
+.shop-item-stats {
+    font-size: 0.8rem; /* Мелкий шрифт для статов */
+    color: #bbb;
+    margin-bottom: 12px; /* Отступ до кнопки/статуса */
+    flex-grow: 1; /* Занимает доступное пространство */
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.shop-stat-item {
+    display: flex;
+    justify-content: space-between;
+    line-height: 1.4;
+    margin-bottom: 2px;
+}
+.shop-stat-label {
+    color: #999;
+    margin-right: 5px;
+}
+.shop-stat-value {
+    color: #ddd;
+    font-weight: 500;
+    text-align: right;
+}
+
+/* Нижняя часть карточки (кнопка/статус) */
+.shop-item-bottom {
+    margin-top: auto; /* Прижимает кнопку/статус книзу */
+    text-align: center; /* Центрируем содержимое */
+}
+
+/* Кнопка покупки */
+.shop-item-buy-button {
+    width: 100%; /* Кнопка на всю ширину */
+    padding: 8px 10px;
+    font-size: 0.9rem;
+    font-weight: bold;
+    cursor: pointer;
+    background-color: #4CAF50; /* Зеленый для покупки */
+    color: white;
+    border: 1px solid #81C784;
+    border-radius: 5px;
+    transition: background-color 0.2s, transform 0.1s;
+}
+.shop-item-buy-button:hover:not(:disabled) {
+    background-color: #66BB6A;
+    transform: scale(1.02);
+}
+.shop-item-buy-button:disabled {
+    background-color: #555; /* Серый для неактивной */
+    color: #999;
+    border-color: #777;
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+
+/* Статус "Разблокировано" */
+.shop-item-unlocked {
+    display: block; /* Занимает всю строку */
+    padding: 8px 10px;
+    font-size: 0.9rem;
+    font-weight: bold;
+    color: #7b7; /* Зеленоватый */
+    background-color: rgba(0, 100, 0, 0.2); /* Полупрозрачный зеленый фон */
+    border: 1px solid rgba(0, 150, 0, 0.3);
+    border-radius: 5px;
+}
+.shop-item.unlocked {
+    border-color: #4CAF50; /* Зеленая рамка у разблокированной */
+    background-color: #304030; /* Слегка зеленый фон */
+}
+.shop-item.unlocked:hover {
+     transform: none; /* Убираем эффект подпрыгивания */
 }

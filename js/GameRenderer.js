@@ -1,4 +1,3 @@
-// js/GameRenderer.js
 (function () {
     // --- Получаем зависимости (glMatrix) ---
     if (typeof window.glMatrix === 'undefined') {
@@ -9,22 +8,11 @@
     console.log("Loading GameRenderer class...");
 
     // --- Константы, связанные с рендерингом ---
-    // Вершины и индексы для стандартного квадрата 1x1 (центр в 0,0) с UV-координатами
     // Формат: X, Y, U, V
-    const QUAD_VERTICES = [
-        // X,   Y,    U,   V
-        -0.5,  0.5,  0.0, 1.0, // Верхний левый
-        -0.5, -0.5,  0.0, 0.0, // Нижний левый
-        0.5,  0.5,  1.0, 1.0, // Верхний правый
-        0.5, -0.5,  1.0, 0.0, // Нижний правый
-    ];
-    const QUAD_INDICES = [0, 1, 2, 1, 3, 2]; // Порядок для TRIANGLES
-
-    // Константы для эффекта ряби
-    const RIPPLE_FADE_TIME = 1.5; // Время затухания ряби в секундах
-    const MAX_RIPPLES = 5;      // Макс. кол-во одновременно активных кругов ряби (должно совпадать с шейдером)
-
-    // Константа размера чанка (в тайлах)
+    const QUAD_VERTICES = [ -0.5,  0.5,  0.0, 1.0, -0.5, -0.5,  0.0, 0.0, 0.5,  0.5,  1.0, 1.0, 0.5, -0.5,  1.0, 0.0 ];
+    const QUAD_INDICES = [0, 1, 2, 1, 3, 2];
+    const RIPPLE_FADE_TIME = 1.5;
+    const MAX_RIPPLES = 5;
     const CHUNK_SIZE_TILES = 16;
 
     /**
@@ -36,14 +24,14 @@
          * Создает экземпляр рендерера.
          * @param {WebGLRenderingContext} gl - Контекст WebGL.
          * @param {object} shaderPrograms - Объект с скомпилированными шейдерными программами.
-         * @param {object} textures - Объект с загруженными WebGL текстурами (не тайлсеты).
+         * @param {object} textures - Объект с загруженными WebGL текстурами (не тайлсеты, включая текстуры мышей).
          * @param {object} mapData - Распарсенные JSON данные карты Tiled.
          * @param {object} tilesetImageObjects - ОБЪЕКТ с загруженными Image тайлсетов { url: Image }.
          */
         constructor(gl, shaderPrograms, textures, mapData, tilesetImageObjects) {
             this.gl = gl;
             this.shaderPrograms = shaderPrograms;
-            this.textures = textures; // e.g., { fish: fishTexture }
+            this.textures = textures; // Сохраняем все текстуры, включая мышей
             this.mapData = mapData;
             this.tilesetImageObjects = tilesetImageObjects || {}; // { imageUrl: HTMLImageElement }
 
@@ -60,33 +48,33 @@
             this.fboTexturePing = null;
             this.fboPong = null;
             this.fboTexturePong = null;
-            this.fboWidth = 0;      // Текущие размеры FBO
+            this.fboWidth = 0;
             this.fboHeight = 0;
-            // Старые имена для возможной совместимости (указывают на Ping FBO)
+            // Старые имена для совместимости
             this.fbo = null;
             this.fboTexture = null;
 
             // --- Матрицы ---
             this.modelViewMatrix = mat4.create();
-            this.tempMatrix = mat4.create(); // Для временных расчетов (FSQ проекция)
-            this.screenProjectionMatrix = mat4.create(); // Для рендера UI/анимации паузы
-            this.chunkProjectionMatrix = mat4.create(); // Для рендера ВНУТРИ чанка
+            this.tempMatrix = mat4.create();
+            this.screenProjectionMatrix = mat4.create();
+            this.chunkProjectionMatrix = mat4.create();
 
             // --- Состояния для эффектов ---
             this.rippleFadeTime = RIPPLE_FADE_TIME;
-            // Предварительно аллоцированные массивы для данных ряби
             this.rippleCentersData = new Float32Array(MAX_RIPPLES * 2);
             this.rippleStartTimesData = new Float32Array(MAX_RIPPLES);
 
             console.log("GameRenderer instance created. Tileset images provided:", Object.keys(this.tilesetImageObjects).length);
+            // console.log("GameRenderer received textures:", Object.keys(this.textures)); // Лог полученных текстур
 
             // --- Инициализация ---
             // Порядок важен!
-            this.createTilesetTextures(); // 1. Создаем текстуры из загруженных картинок тайлсетов
+            this.createTilesetTextures(); // 1. Создаем текстуры ИЗ КАРТИНОК тайлсетов
             this.initWebGL();             // 2. Инициализируем шейдеры, буферы, базовые настройки GL
             this.createFramebuffers();    // 3. Создаем FBO для пинг-понга
             this.preRenderMapChunks();    // 4. Пре-рендерим карту в текстуры чанков
-        }
+        } // --- КОНЕЦ КОНСТРУКТОРА ---
 
         /**
          * Устанавливает режим качества рендеринга.
@@ -319,21 +307,25 @@
             } else { console.error("Renderer: Ripple shader program missing!"); errorFound = true; }
 
             // Texture Shader
-            const textureProgram = this.shaderPrograms.texture;
+            const textureProgram = this.shaderPrograms.texture; // Должен быть скомпилирован из texture_uv.*
             if (textureProgram) {
                 this.glInfo.texture = {
                     program: textureProgram,
                     attribLocations: {
                         vertexPosition: gl.getAttribLocation(textureProgram, 'aVertexPosition'),
-                        textureCoord: gl.getAttribLocation(textureProgram, 'aTextureCoord'),
+                        textureCoord: gl.getAttribLocation(textureProgram, 'aTextureCoord'), // Все еще нужен
                     },
                     uniformLocations: {
                         projectionMatrix: gl.getUniformLocation(textureProgram, 'uProjectionMatrix'),
                         modelViewMatrix: gl.getUniformLocation(textureProgram, 'uModelViewMatrix'),
                         sampler: gl.getUniformLocation(textureProgram, 'uSampler'),
+                        // --- VVV Новые locations VVV ---
+                        uvOffset: gl.getUniformLocation(textureProgram, 'uUvOffset'),
+                        uvScale: gl.getUniformLocation(textureProgram, 'uUvScale'),
+                        // --- ^^^ ---
                     },
                 };
-                checkLocations('texture', this.glInfo.texture);
+                checkLocations('texture', this.glInfo.texture); // checkLocations должен проверить и новые
             } else { console.error("Renderer: Texture shader program missing!"); errorFound = true; }
 
             // Bubble Shader
@@ -395,13 +387,31 @@
                     uniformLocations: {
                         projectionMatrix: gl.getUniformLocation(circleProgram, 'uProjectionMatrix'),
                         modelViewMatrix: gl.getUniformLocation(circleProgram, 'uModelViewMatrix'),
-                        color: gl.getUniformLocation(circleProgram, 'uColor'),
+                        baseColor: gl.getUniformLocation(circleProgram, 'uBaseColor'),
                     },
                 };
                 checkLocations('circle', this.glInfo.circle);
                 if(!errorFound) console.log("Renderer: Circle shader locations obtained successfully.");
             } else { console.error("Renderer: Circle shader program missing!"); errorFound = true; }
 
+            // Aura Shader
+            const auraProgram = this.shaderPrograms.aura;
+            if (auraProgram) {
+                this.glInfo.aura = {
+                    program: auraProgram,
+                    attribLocations: {
+                        vertexPosition: gl.getAttribLocation(auraProgram, 'aVertexPosition'),
+                        textureCoord: gl.getAttribLocation(auraProgram, 'aTextureCoord'), // Нужен для vTextureCoord
+                    },
+                    uniformLocations: {
+                        projectionMatrix: gl.getUniformLocation(auraProgram, 'uProjectionMatrix'),
+                        modelViewMatrix: gl.getUniformLocation(auraProgram, 'uModelViewMatrix'),
+                        auraColor: gl.getUniformLocation(auraProgram, 'uAuraColor'), // Наше новое имя
+                    },
+                };
+                checkLocations('aura', this.glInfo.aura);
+                if(!errorFound) console.log("Renderer: Aura shader locations obtained successfully.");
+            } else { console.error("Renderer: Aura shader program missing!"); errorFound = true; }
 
             if (errorFound) {
                 throw new Error("Renderer: Shader location errors detected during WebGL initialization. Check console.");
@@ -686,32 +696,23 @@
          * @param {mat4} projectionMatrix - Матрица проекции для МИРОВЫХ координат.
          * @param {number} currentTimeSeconds - Текущее время игры в секундах.
          * @param {boolean} isPaused - Флаг, находится ли игра на паузе.
+         * @param {object} cameraInfo - Информация о камере { x, y, zoom }
          * @param {Array<Tower>} towers - Массив башен.
-         * @param {Array<Mouse>} enemies - Массив врагов.
+         * @param {Array<Mouse>} enemies - Массив врагов (мышей).
          * @param {Array<Projectile>} projectiles - Массив снарядов.
          * @param {Array<Array<object>>} grid - Игровая сетка (для дебаг-отрисовки).
          * @param {Array<object>} pauseFish - Массив рыбок для анимации паузы.
          * @param {Array<object>} pauseBubbles - Массив пузырьков для анимации паузы.
          * @param {Array<object>} activeRipples - Массив активных эффектов ряби.
-         */
-        /**
-         * Основной метод отрисовки всей игровой сцены...
-         * @param {mat4} projectionMatrix - Матрица проекции для МИРОВЫХ координат.
-         * @param {number} currentTimeSeconds - Текущее время игры в секундах.
-         * @param {boolean} isPaused - Флаг, находится ли игра на паузе.
-         * @param {object} cameraInfo - Информация о камере { x, y, zoom }
-         * @param {Array<Tower>} towers - Массив башен.
-         * // ... другие параметры ...
-         * @param {Array<Array<object>>} grid - Игровая сетка (для дебаг-отрисовки).
-         * @param {Array<object>} pauseFish - Массив рыбок для анимации паузы.
          * @param {Tower | null} selectedTower - Выделенная башня для отрисовки индикатора.
-         * // ... другие параметры ...
+         * @param {string | null} placingTowerType - Тип башни для размещения (или null).
+         * @param {boolean} canAffordPlacingTower - Может ли игрок позволить себе выбранный тип башни.
          */
         drawScene(
             projectionMatrix,
             currentTimeSeconds,
             isPaused,
-            cameraInfo, // <-- Добавляем информацию о камере
+            cameraInfo,
             towers,
             enemies,
             projectiles,
@@ -728,24 +729,32 @@
 
             const canvasWidth = gl.drawingBufferWidth;
             const canvasHeight = gl.drawingBufferHeight;
+            if (canvasWidth <= 0 || canvasHeight <= 0) { return; } // Не рисуем на невидимом canvas
 
-            if (canvasWidth <= 0 || canvasHeight <= 0) { return; /* Не рисуем на невидимом canvas */ }
-
-
-            // --- Определяем, нужны ли пост-эффекты и рябь ---
-            const canUseRipple = !this.lowQualityMode;
-            const useRipple = canUseRipple && isPaused && activeRipples && activeRipples.length > 0;
+            // --- Определяем, нужны ли пост-эффекты и FBO ---
+            const useRipple = !this.lowQualityMode && isPaused && activeRipples?.length > 0;
             const renderToFBO = useRipple || isPaused; // Рендерим в FBO для ряби или для паузы
 
             // --- Получаем шейдеры ---
-            const textureShaderInfo = this.glInfo.texture;
+            const textureShaderInfo = this.glInfo.texture; // texture_uv
             const basicShaderInfo = this.glInfo.basic;
             const circleShaderInfo = this.glInfo.circle;
             const bubbleShaderInfo = this.glInfo.bubble;
             const rippleShaderInfo = this.glInfo.ripple;
+            const tilemapShaderInfo = this.glInfo.tilemap; // Нужен для тайлов карты
+            const auraShaderInfo = this.glInfo.aura;
 
-            if (!textureShaderInfo?.program || !basicShaderInfo?.program || !circleShaderInfo?.program || !bubbleShaderInfo?.program || !rippleShaderInfo?.program) {
-                console.error("Renderer: One or more required shaders missing in drawScene."); return;
+            // --- VVV ДОБАВЛЕНО: Проверяем шейдер ауры VVV ---
+            if (!textureShaderInfo?.program || !basicShaderInfo?.program || !circleShaderInfo?.program || !bubbleShaderInfo?.program || !rippleShaderInfo?.program || !tilemapShaderInfo?.program || !auraShaderInfo?.program) {
+                // --- ^^^ ---
+                console.error("Renderer: One or more required shaders missing in drawScene. Aborting draw.");
+                return;
+            }
+
+            // Проверка наличия критически важных шейдеров
+            if (!textureShaderInfo?.program || !basicShaderInfo?.program || !circleShaderInfo?.program || !bubbleShaderInfo?.program || !rippleShaderInfo?.program || !tilemapShaderInfo?.program ) {
+                console.error("Renderer: One or more required shaders missing in drawScene. Aborting draw.");
+                return;
             }
 
             let finalSourceTexture = null; // Текстура для финального вывода на экран
@@ -756,10 +765,11 @@
             let sceneTargetFBO = null;
 
             if (renderToFBO) {
+                // Проверяем и создаем/ресайзим FBO если нужно
                 if (!this.fboPing || !this.fboTexturePing || this.fboWidth !== canvasWidth || this.fboHeight !== canvasHeight) {
-                    console.log("Renderer: Recreating FBOs for Pass 1.");
+                    console.log("Renderer: Recreating FBOs for Pass 1 due to size change or missing FBO.");
                     this.createFramebuffers();
-                    if (!this.fboPing) { console.error("Renderer: Ping FBO unavailable for Pass 1."); return; }
+                    if (!this.fboPing) { console.error("Renderer: Ping FBO unavailable for Pass 1 after creation attempt. Aborting draw."); return; }
                 }
                 sceneTargetFBO = this.fboPing;
                 finalSourceTexture = this.fboTexturePing; // Результат Pass 1 будет в Ping
@@ -767,253 +777,445 @@
                 sceneTargetFBO = null; // Цель - экран
             }
 
+            // --- Настройка рендера для Pass 1 ---
             gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTargetFBO);
-            gl.viewport(0, 0, this.fboWidth, this.fboHeight); // Размеры FBO или Canvas
-
-            const bgColor = [0.15, 0.25, 0.4, 1.0];
+            gl.viewport(0, 0, canvasWidth, canvasHeight); // Используем актуальные размеры
+            const bgColor = [0.15, 0.25, 0.4, 1.0]; // Цвет фона
             gl.clearColor(bgColor[0], bgColor[1], bgColor[2], bgColor[3]);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-
-            gl.enable(gl.BLEND);
+            gl.clear(gl.COLOR_BUFFER_BIT); // Очищаем буфер цвета
+            gl.enable(gl.BLEND); // Включаем стандартное смешивание
             gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-            gl.disable(gl.DEPTH_TEST);
+            gl.disable(gl.DEPTH_TEST); // Глубина не нужна
+
+            // Определяем видимую область мира (Frustum Culling)
             let worldView = null;
-            if (cameraInfo.zoom > 0) {
+            if (cameraInfo.zoom > 0 && canvasWidth > 0 && canvasHeight > 0) {
                 const worldViewWidth = canvasWidth / cameraInfo.zoom;
                 const worldViewHeight = canvasHeight / cameraInfo.zoom;
                 worldView = {
-                    left: cameraInfo.x - worldViewWidth / 2,
-                    right: cameraInfo.x + worldViewWidth / 2,
-                    // Учитываем, что Y в мире может расти вниз
-                    top: cameraInfo.y - worldViewHeight / 2,
-                    bottom: cameraInfo.y + worldViewHeight / 2,
+                    left: cameraInfo.x - worldViewWidth / 2, right: cameraInfo.x + worldViewWidth / 2,
+                    top: cameraInfo.y - worldViewHeight / 2, bottom: cameraInfo.y + worldViewHeight / 2,
                 };
+            } else {
+                console.warn("Renderer: Invalid camera zoom or canvas dimensions, frustum culling disabled.");
             }
 
-            // --- 1. Рендерим Чанки Карты ---
-            if (textureShaderInfo?.program && this.mapChunks.length > 0 && worldView) { // Добавили проверку worldView
+            // --- БЛОК 1: Отрисовка Чанков Карты (шейдер tilemap) ---
+            if (tilemapShaderInfo?.program && this.mapChunks.length > 0 && worldView) {
                 try {
-                    gl.useProgram(textureShaderInfo.program);
+                    gl.useProgram(tilemapShaderInfo.program);
+                    gl.uniformMatrix4fv(tilemapShaderInfo.uniformLocations.projectionMatrix, false, projectionMatrix);
+                    gl.activeTexture(gl.TEXTURE0);
+                    gl.uniform1i(tilemapShaderInfo.uniformLocations.sampler, 0); // Читаем из юнита 0
+
+                    // Для тайлмап шейдера UV offset/scale УСТАНАВЛИВАЮТСЯ ВНУТРИ ЦИКЛА (как и раньше в preRender)
+                    // Но для рендера *самого чанка* как текстуры, они не нужны, но шейдер их требует.
+                    // Поэтому здесь можно было бы использовать другой шейдер (texture_uv)
+                    // ИЛИ оставить tilemap, но убедиться, что offset/scale не мешают.
+                    // Используем texture_uv шейдер для рендера чанков для консистентности:
+                    gl.useProgram(textureShaderInfo.program); // <-- ИЗМЕНЕНИЕ: Используем texture_uv
                     gl.uniformMatrix4fv(textureShaderInfo.uniformLocations.projectionMatrix, false, projectionMatrix);
                     gl.activeTexture(gl.TEXTURE0);
                     gl.uniform1i(textureShaderInfo.uniformLocations.sampler, 0);
-                    this.bindQuadBuffers(textureShaderInfo.attribLocations);
+                    // Устанавливаем UV offset=0, scale=1 для отрисовки всей текстуры чанка
+                    gl.uniform2f(textureShaderInfo.uniformLocations.uvOffset, 0.0, 0.0);
+                    gl.uniform2f(textureShaderInfo.uniformLocations.uvScale, 1.0, 1.0);
+
+                    this.bindQuadBuffers(textureShaderInfo.attribLocations); // Буферы для texture_uv
                     if (textureShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(textureShaderInfo.attribLocations.vertexPosition);
                     if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
 
-                    let drawnChunks = 0; // Счетчик для отладки
                     for (const chunk of this.mapChunks) {
-                        // --- VVV Проверка видимости чанка (Frustum Culling) VVV ---
-                        const chunkRight = chunk.worldX + chunk.widthPx;
-                        const chunkBottom = chunk.worldY + chunk.heightPx; // Нижняя граница чанка
-
-                        // Проверка на пересечение AABB (мировые координаты)
-                        const isVisible =
-                            chunk.worldX < worldView.right &&  // Левая грань чанка левее правой грани вида
-                            chunkRight > worldView.left &&   // Правая грань чанка правее левой грани вида
-                            chunk.worldY < worldView.bottom && // Верхняя грань чанка выше нижней грани вида (Y растет вниз)
-                            chunkBottom > worldView.top;     // Нижняя грань чанка ниже верхней грани вида
-
+                        const chunkRight = chunk.worldX + chunk.widthPx; const chunkBottom = chunk.worldY + chunk.heightPx;
+                        const isVisible = chunk.worldX < worldView.right && chunkRight > worldView.left && chunk.worldY < worldView.bottom && chunkBottom > worldView.top;
                         if (isVisible) {
-                            // --- Чанк видим - рисуем его ---
-                            drawnChunks++;
-                            gl.bindTexture(gl.TEXTURE_2D, chunk.texture);
+                            gl.bindTexture(gl.TEXTURE_2D, chunk.texture); // Привязываем текстуру чанка
                             mat4.identity(this.modelViewMatrix);
-                            // Центр чанка для translate
-                            const centerX = chunk.worldX + chunk.widthPx / 2;
-                            const centerY = chunk.worldY + chunk.heightPx / 2;
+                            const centerX = chunk.worldX + chunk.widthPx / 2; const centerY = chunk.worldY + chunk.heightPx / 2;
                             mat4.translate(this.modelViewMatrix, this.modelViewMatrix, [centerX, centerY, 0]);
                             mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [chunk.widthPx, chunk.heightPx, 1]);
                             gl.uniformMatrix4fv(textureShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
                             gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
-                            // --- Конец отрисовки видимого чанка ---
                         }
-                        // --- ^^^ Конец проверки видимости ^^^ ---
                     }
-                    // console.log(`Drawn chunks: ${drawnChunks} / ${this.mapChunks.length}`); // Раскомментируй для отладки
-
+                    // Отключаем атрибуты ПОСЛЕ цикла
                     if (textureShaderInfo.attribLocations.vertexPosition !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.vertexPosition);
                     if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
-                    gl.bindTexture(gl.TEXTURE_2D, null); // Отвязываем последнюю текстуру чанка
+                    gl.bindTexture(gl.TEXTURE_2D, null); // Отвязываем текстуру чанка
                 } catch (e) { console.error("Renderer: Error drawing map chunks:", e); }
             } else if (!worldView) {
-                console.warn("Renderer: Cannot draw chunks, worldView is null (check camera zoom).");
+                console.warn("Renderer: Cannot draw chunks, worldView is null.");
             }
 
-            // --- 2. Отрисовка Дебаг-сетки ---
-            // Проверяем, что placingTowerType - это строка (т.е. не null и не undefined)
-
+            // --- БЛОК 2: Отрисовка Дебаг-сетки (шейдер basic) ---
             if (typeof placingTowerType === 'string' && this.mapData && grid?.length > 0 && basicShaderInfo?.program) {
                 try {
-
                     gl.useProgram(basicShaderInfo.program);
-                    // --- VVV ДОБАВЛЕНО: Установка матрицы проекции ---
                     gl.uniformMatrix4fv(basicShaderInfo.uniformLocations.projectionMatrix, false, projectionMatrix);
-                    // --- ^^^ ---
-
-                    // --- VVV ДОБАВЛЕНО: Привязка буферов и включение атрибута ---
-                    this.bindQuadBuffers(basicShaderInfo.attribLocations); // Привязываем VBO/IBO и настраиваем указател
+                    this.bindQuadBuffers(basicShaderInfo.attribLocations); // Только позиция
+                    // Включаем ТОЛЬКО нужный атрибут
                     if (basicShaderInfo.attribLocations.vertexPosition !== -1) {
-
                         gl.enableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
-                        const mapTileWidth = this.mapData.tilewidth || 16;
-                        const mapTileHeight = this.mapData.tileheight || 16;
+                        // Выключаем ненужный (если он был включен ранее)
+                        if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
+
+                        const mapTileWidth = this.mapData.tilewidth || 16; const mapTileHeight = this.mapData.tileheight || 16;
                         for (let r = 0; r < grid.length; r++) {
                             if (!grid[r]) continue;
                             for (let c = 0; c < grid[r].length; c++) {
                                 const cell = grid[r]?.[c];
-
-                                // Рисуем сетку только для СТРОИТЕЛЬНЫХ клеток
                                 if (cell?.buildable && !cell.tower) {
-                                    // --- VVV Используем переданный параметр VVV ---
-                                    let gridColor = canAffordPlacingTower ? [0.8, 1.0, 0.8, 0.28] : [1.0, 0.8, 0.8, 0.0]; // Зеленая/красная сетка
-                                    if (isPaused){
-                                        gridColor = canAffordPlacingTower ? [0.8, 1.0, 0.8, 0.3] : [1.0, 0.8, 0.8, 0.0];
-                                    }
-                                    // --- ^^^ ---
-                                    this._drawSingleObjectWebGLInternal( basicShaderInfo, cell.centerX, cell.centerY, mapTileWidth - 2, mapTileHeight - 2, 0, gridColor );
+                                    let gridColor = canAffordPlacingTower ? [0.8, 1.0, 0.8, 0.28] : [1.0, 0.8, 0.8, 0.2];
+                                    if (isPaused) gridColor[3] *= 0.5; // Тусклее на паузе
+                                    this._drawSingleObjectWebGLInternal(basicShaderInfo, cell.centerX, cell.centerY, mapTileWidth - 2, mapTileHeight - 2, 0, gridColor);
                                 }
                             }
                         }
+                        // Отключаем атрибут после использования
                         gl.disableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
                     }
                 } catch(e) { console.error("Renderer: Error drawing build grid:", e); }
             }
 
-            // --- 3. Рисуем Радиусы Башен ---
-            if (selectedTower && circleShaderInfo?.program) { // Проверяем, что башня выделена
+            // js/GameRenderer.js (внутри IIFE -> класс GameRenderer -> drawScene)
+
+            // --- VVV ПЕРЕРАБОТАННЫЙ БЛОК 3.5: Отрисовка АУРЫ БАФФОВ (ПОД башнями) VVV ---
+            if (auraShaderInfo?.program && towers.length > 0) {
                 try {
-                    gl.useProgram(circleShaderInfo.program);
-                    gl.uniformMatrix4fv(circleShaderInfo.uniformLocations.projectionMatrix, false, projectionMatrix);
-                    // Цвет радиуса (например, чуть более заметный, чем простое выделение)
-                    const rangeCircleColor = [0.9, 0.9, 1.0, 0.3]; // Светло-голубой полупрозрачный
-                    gl.uniform4fv(circleShaderInfo.uniformLocations.color, rangeCircleColor);
+                    gl.useProgram(auraShaderInfo.program);
+                    gl.uniformMatrix4fv(auraShaderInfo.uniformLocations.projectionMatrix, false, projectionMatrix);
+                    this.bindQuadBuffers(auraShaderInfo.attribLocations);
+                    if (auraShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(auraShaderInfo.attribLocations.vertexPosition);
+                    if (auraShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(auraShaderInfo.attribLocations.textureCoord);
 
-                    this.bindQuadBuffers(circleShaderInfo.attribLocations);
-                    if (circleShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(circleShaderInfo.attribLocations.vertexPosition);
-                    if (circleShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(circleShaderInfo.attribLocations.textureCoord);
+                    // Проходим по ВСЕМ башням, чтобы нарисовать ауру ПОД теми, кто ПОЛУЧАЕТ бафф
+                    for (const tower of towers) {
+                        // Пропускаем сами бафферы, ресурсные и базовую турель - они не ПОЛУЧАЮТ баффы
+                        if (tower.type === 'buff' || tower.type === 'resource' || tower.isBaseDefense) continue;
 
-                    // Рисуем круг для выделенной башни, используя ее ТЕКУЩИЙ range
-                    mat4.identity(this.modelViewMatrix);
-                    mat4.translate(this.modelViewMatrix, this.modelViewMatrix, [selectedTower.x, selectedTower.y, 0]);
-                    const diameter = selectedTower.range * 2.0; // Берем range из selectedTower
-                    mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [diameter, diameter, 1.0]);
-                    gl.uniformMatrix4fv(circleShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
-                    gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
+                        // Проверяем флаги активных баффов у ТЕКУЩЕЙ башни tower
+                        const damageBuffActive = tower.activeBuffs && tower.activeBuffs[window.BUFF_TYPES.DAMAGE];
+                        const fireRateBuffActive = tower.activeBuffs && tower.activeBuffs[window.BUFF_TYPES.FIRE_RATE];
 
-                    // Отключаем атрибуты после отрисовки
-                    if (circleShaderInfo.attribLocations.vertexPosition !== -1) gl.disableVertexAttribArray(circleShaderInfo.attribLocations.vertexPosition);
-                    if (circleShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(circleShaderInfo.attribLocations.textureCoord);
+                        let baseAuraColor = null;
 
-                } catch(e) { console.error("Renderer: Error drawing selected tower range:", e); }
+                        // Определяем цвет ауры: фиолетовый если ОБА баффа, иначе по приоритету
+                        if (damageBuffActive && fireRateBuffActive) {
+                            // Приоритет можно отдать фиолетовому, если есть оба баффа
+                            baseAuraColor = [0.7, 0.3, 0.9, 0.7]; // Фиолетовый (Dual)
+                        } else if (damageBuffActive) {
+                            baseAuraColor = [1.1, 0.2, 0.2, 0.7]; // Красный (Damage)
+                        } else if (fireRateBuffActive) {
+                            baseAuraColor = [0.2, 0.4, 1.0, 0.7]; // Синий (Fire Rate)
+                        }
+
+                        // Если для ЭТОЙ башни (не баффера) есть активный бафф, рисуем ауру под ней
+                        if (baseAuraColor) {
+                            // --- Параметры формы и позиции ауры ---
+                            const auraBaseDiameter = tower.baseSize * 1.6;
+                            const horizontalStretch = 1.8;
+                            const verticalScale = 0.8;
+                            const verticalOffset = tower.baseSize * 0.5;
+                            const auraWidth = auraBaseDiameter * horizontalStretch;
+                            const auraHeight = auraBaseDiameter * verticalScale;
+
+                            // --- Матрицы ---
+                            mat4.identity(this.modelViewMatrix);
+                            mat4.translate(this.modelViewMatrix, this.modelViewMatrix, [tower.x, tower.y + verticalOffset, -0.1]); // Смещение и Z-индекс
+                            mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [auraWidth, auraHeight, 1]);
+                            gl.uniformMatrix4fv(auraShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
+
+                            // === ПРОХОД 1: Осветление ===
+                            const whiteColor = [1.0, 1.0, 1.0, 0.2];
+                            gl.uniform4fv(auraShaderInfo.uniformLocations.auraColor, whiteColor);
+                            gl.blendFunc(gl.SRC_ALPHA, gl.ONE); // Аддитивное
+                            gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
+
+                            // === ПРОХОД 2: Наложение Цвета ===
+                            gl.uniform4fv(auraShaderInfo.uniformLocations.auraColor, baseAuraColor);
+                            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); // Стандартное
+                            gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
+
+                        } // Конец if (baseAuraColor) - если есть активный бафф
+                    } // Конец цикла for по башням
+
+                    // Отключаем атрибуты и восстанавливаем смешивание
+                    if (auraShaderInfo.attribLocations.vertexPosition !== -1) gl.disableVertexAttribArray(auraShaderInfo.attribLocations.vertexPosition);
+                    if (auraShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(auraShaderInfo.attribLocations.textureCoord);
+                    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+                } catch(e) { console.error("Renderer: Error drawing buff auras:", e); }
             }
+            // --- ^^^ КОНЕЦ ПЕРЕРАБОТАННОГО БЛОКА 3.5 ^^^ ---
 
-            // --- VVV 3.5 Отрисовка ВЫДЕЛЕНИЯ выбранной башни VVV ---
-            // Рисуем ПОД башнями, но НАД радиусами
+            // --- БЛОК 3: Отрисовка Радиуса и Выделения Башни (шейдер circle) ---
             if (selectedTower && circleShaderInfo?.program) {
                 try {
                     gl.useProgram(circleShaderInfo.program);
-                    // Можно использовать ту же проекцию, что и для радиусов/объектов
                     gl.uniformMatrix4fv(circleShaderInfo.uniformLocations.projectionMatrix, false, projectionMatrix);
-                    // Цвет выделения (например, белый полупрозрачный круг чуть больше башни)
-                    const selectionColor = [1.0, 1.0, 1.0, 0.5];
-                    gl.uniform4fv(circleShaderInfo.uniformLocations.color, selectionColor);
-                    this.bindQuadBuffers(circleShaderInfo.attribLocations);
+                    this.bindQuadBuffers(circleShaderInfo.attribLocations); // Позиция + UV
+                    // Включаем ОБА атрибута
                     if (circleShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(circleShaderInfo.attribLocations.vertexPosition);
                     if (circleShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(circleShaderInfo.attribLocations.textureCoord);
 
+                    // Сначала выделение
+                    const selectionColor = [1.0, 1.0, 1.0, 0.5];
+                    const selectionDiameter = selectedTower.baseSize * 1.4;
                     mat4.identity(this.modelViewMatrix);
                     mat4.translate(this.modelViewMatrix, this.modelViewMatrix, [selectedTower.x, selectedTower.y, 0]);
-                    // Делаем круг выделения немного больше базового размера башни
-                    const selectionDiameter = selectedTower.baseSize * 1.4; // Например, на 40% больше
                     mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [selectionDiameter, selectionDiameter, 1.0]);
+                    gl.uniform4fv(circleShaderInfo.uniformLocations.baseColor, selectionColor);
                     gl.uniformMatrix4fv(circleShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
                     gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
 
+                    // Затем радиус АТАКИ (если есть)
+                    // --- VVV ИЗМЕНЕНИЕ: Добавляем проверку типа башни VVV ---
+                    if (selectedTower.range > 0 && selectedTower.type !== 'buff') { // НЕ рисуем радиус атаки для баффера
+                        const rangeCircleColor = [2.5, 1.8, 1.8, 0.35];; // Голубоватый для атаки
+                        const rangeDiameter = selectedTower.range * 2.0;
+                        mat4.identity(this.modelViewMatrix);
+                        mat4.translate(this.modelViewMatrix, this.modelViewMatrix, [selectedTower.x, selectedTower.y, 0]);
+                        mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [rangeDiameter, rangeDiameter, 1.0]);
+                        gl.uniform4fv(circleShaderInfo.uniformLocations.baseColor, rangeCircleColor);
+                        gl.uniformMatrix4fv(circleShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
+                        gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
+                    }
+                    // --- ^^^ ---
+
+                    // --- VVV НОВЫЙ БЛОК: Рисуем радиус БАФФА (если это баффер) VVV ---
+                    if (selectedTower.type === 'buff' && selectedTower.buffRadius > 0) {
+                        const buffRadiusColor = [2.2, 2.5, 1.4, 0.30] // Желтоватый полупрозрачный
+                        const buffDiameter = selectedTower.buffRadius * 2.0; // Используем buffRadius
+                        mat4.identity(this.modelViewMatrix);
+                        mat4.translate(this.modelViewMatrix, this.modelViewMatrix, [selectedTower.x, selectedTower.y, 0]);
+                        mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [buffDiameter, buffDiameter, 1.0]);
+                        gl.uniform4fv(circleShaderInfo.uniformLocations.baseColor, buffRadiusColor);
+                        gl.uniformMatrix4fv(circleShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix); // Устанавливаем матрицу
+                        gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0); // Рисуем круг
+                    }
+                    // --- ^^^ ---
+
+                    // Отключаем ОБА атрибута
                     if (circleShaderInfo.attribLocations.vertexPosition !== -1) gl.disableVertexAttribArray(circleShaderInfo.attribLocations.vertexPosition);
                     if (circleShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(circleShaderInfo.attribLocations.textureCoord);
-                } catch(e) { console.error("Renderer: Error drawing tower selection indicator:", e); }
+                } catch(e) { console.error("Renderer: Error drawing tower selection/range:", e); }
             }
-            // --- ^^^ Конец отрисовки выделения ^^^ ---
 
-            // --- 4. Рисуем Башни, Врагов, Снаряды ---
-            if (basicShaderInfo?.program) {
-                try { /* ... код отрисовки объектов ... */
+            // --- БЛОК 4: Отрисовка Башен и Снарядов (шейдер basic) ---
+            if (basicShaderInfo?.program && (towers.length > 0 || projectiles.length > 0)) {
+                try {
                     gl.useProgram(basicShaderInfo.program);
                     gl.uniformMatrix4fv(basicShaderInfo.uniformLocations.projectionMatrix, false, projectionMatrix);
-                    this.bindQuadBuffers(basicShaderInfo.attribLocations);
+                    gl.enable(gl.BLEND); // Башни тоже могут быть полупрозрачными (хотя сейчас нет)
+                    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+                    this.bindQuadBuffers(basicShaderInfo.attribLocations); // Только позиция
+                    // Включаем ТОЛЬКО позицию
                     if (basicShaderInfo.attribLocations.vertexPosition !== -1) {
                         gl.enableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
-                        for (const tower of towers) { this._drawSingleObjectWebGLInternal(basicShaderInfo, tower.x, tower.y, tower.baseSize, tower.baseSize, 0, tower.colorRGBA); }
-                        for (const enemy of enemies) { if (!enemy.isActive) continue; const enemyBodyColor = [0.3, 0.3, 0.3, 1.0]; this._drawSingleObjectWebGLInternal(basicShaderInfo, enemy.x, enemy.y, enemy.baseSize, enemy.baseSize, 0, enemyBodyColor); if (enemy.health < enemy.maxHealth) { const barWidth = Math.max(10, enemy.baseSize * 1.5); const barHeight = Math.max(2, enemy.baseSize * 0.2); const barX = enemy.x; const barY = enemy.y - enemy.baseSize * 0.8 - barHeight / 2; const healthRatio = enemy.health / enemy.maxHealth; this._drawSingleObjectWebGLInternal(basicShaderInfo, barX, barY, barWidth, barHeight, 0, [1.0, 0.0, 0.0, 0.8]); if (healthRatio > 0) { const greenBarWidth = barWidth * healthRatio; const greenBarX = barX - (barWidth / 2) * (1 - healthRatio); this._drawSingleObjectWebGLInternal(basicShaderInfo, greenBarX, barY, greenBarWidth, barHeight, 0, [0.0, 1.0, 0.0, 1.0]); } } }
-                        for (const proj of projectiles) { if (proj.isActive) this._drawSingleObjectWebGLInternal(basicShaderInfo, proj.x, proj.y, proj.baseSize, proj.baseSize, 0, proj.colorRGBA); }
+                        if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord); // Выкл ненужный
+
+                        // Рисуем башни (ПОВЕРХ ауры)
+                        for (const tower of towers) {
+                            // Убрали сдвиг по Z отсюда
+                            this._drawSingleObjectWebGLInternal(
+                                basicShaderInfo,
+                                tower.x,            // Позиция X
+                                tower.y,            // Позиция Y
+                                tower.baseSize,     // <-- Ширина квадрата
+                                tower.baseSize,     // <-- Высота квадрата
+                                0,                  // Угол поворота
+                                tower.colorRGBA     // Цвет
+                            );
+                        }
+                        // Рисуем снаряды
+                        for (const proj of projectiles) {
+                            if (proj.isActive) this._drawSingleObjectWebGLInternal(basicShaderInfo, proj.x, proj.y, proj.baseSize, proj.baseSize, 0, proj.colorRGBA);
+                        }
+                        // Отключаем атрибут
                         gl.disableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
                     }
-                } catch(e) { console.error("Renderer: Error drawing basic objects:", e); }
+                } catch(e) { console.error("Renderer: Error drawing towers/projectiles:", e); }
             }
 
-            // --- 5. Рисуем Анимацию Паузы (В ПИНГ FBO) ---
+            // --- БЛОК 5: Отрисовка ВРАГОВ (Спрайты - texture_uv, Здоровье - basic) ---
+            // Сначала спрайты
+            if (textureShaderInfo?.program && enemies.length > 0) { // Проверяем наличие шейдера и врагов
+                try {
+                    gl.useProgram(textureShaderInfo.program);
+                    gl.uniformMatrix4fv(textureShaderInfo.uniformLocations.projectionMatrix, false, projectionMatrix);
+                    gl.activeTexture(gl.TEXTURE0);
+                    // НЕ БИНДИМ текстуру здесь, делаем это ВНУТРИ цикла
+                    gl.uniform1i(textureShaderInfo.uniformLocations.sampler, 0);
+                    this.bindQuadBuffers(textureShaderInfo.attribLocations); // Позиция + UV
+                    if (textureShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(textureShaderInfo.attribLocations.vertexPosition);
+                    if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
+
+                    let drawnEnemyCount = 0; // Счетчик для лога
+
+                    for (const enemy of enemies) {
+                        // Пропускаем неактивных или без текстуры (spriteSheet теперь хранит текстуру врага)
+                        if (!enemy.isActive || !enemy.spriteSheet) continue;
+
+                        const uvData = enemy.getUvOffsetScale ? enemy.getUvOffsetScale() : null;
+                        const flipH = enemy.shouldFlipHorizontal ?? false;
+                        const flipV = enemy.shouldFlipVertical ?? false; // Должно быть всегда false
+                        const displaySize = enemy.getDisplaySize ? enemy.getDisplaySize() : 50;
+
+                        // --- VVV ЛОГИ ПЕРЕД ОТРИСОВКОЙ КОНКРЕТНОГО ВРАГА (можно раскомментировать для отладки) VVV ---
+                        // const textureKey = `mouse_${enemy.type}`; // Ключ как в Game.js
+                        // console.log(`Drawing Enemy: Type=${enemy.type}, TextureKey=${textureKey}, Texture Provided=${!!enemy.spriteSheet}, UV=${uvData ? 'OK' : 'FAIL'}, Pos=(${enemy.x.toFixed(0)},${enemy.y.toFixed(0)})`);
+                        // --- ^^^ ---
+
+                        if (enemy.spriteSheet && uvData) { // Убедимся, что есть и текстура, и UV
+                            // Привязываем текстуру КОНКРЕТНОГО врага
+                            gl.bindTexture(gl.TEXTURE_2D, enemy.spriteSheet);
+
+                            gl.uniform2fv(textureShaderInfo.uniformLocations.uvOffset, uvData.offset);
+                            gl.uniform2fv(textureShaderInfo.uniformLocations.uvScale, uvData.scale);
+
+                            mat4.identity(this.modelViewMatrix);
+                            mat4.translate(this.modelViewMatrix, this.modelViewMatrix, [enemy.x, enemy.y, 0]);
+                            const scaleX = flipH ? -displaySize : displaySize;
+                            const scaleY = flipV ? -displaySize : displaySize; // Учитываем flipV (хоть он и false)
+                            mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [scaleX, scaleY, 1]);
+                            gl.uniformMatrix4fv(textureShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
+
+                            // Рисуем
+                            gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
+                            drawnEnemyCount++;
+
+                            // Проверка ошибок GL ПОСЛЕ отрисовки (для отладки)
+                            // const err = gl.getError();
+                            // if (err !== gl.NO_ERROR) {
+                            //    console.error(`WebGL Error after drawing enemy ${enemy.type}: ${this.glErrorToString(err)}`);
+                            // }
+
+                        } else {
+                            console.warn(`   Skipping enemy draw: Type=${enemy.type}. Reason: ${!enemy.spriteSheet ? 'Texture Missing in enemy object!' : ''} ${!uvData ? 'UV Data Missing!' : ''}`);
+                        }
+                        // НЕ отвязываем текстуру здесь
+                    }
+
+                    // console.log(`Finished drawing enemy sprites. Attempted to draw: ${drawnEnemyCount} / ${enemies.length}`); // Лог после цикла
+
+                    // Отключаем атрибуты после цикла
+                    if (textureShaderInfo.attribLocations.vertexPosition !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.vertexPosition);
+                    if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
+                    gl.bindTexture(gl.TEXTURE_2D, null); // Отвязываем последнюю текстуру врага
+                } catch(e) { console.error("Renderer: Error drawing enemy sprites:", e); }
+            }
+
+            // Затем полоски здоровья (если есть враги с неполным здоровьем)
+            const enemiesWithHealthBars = enemies.filter(e => e.isActive && e.health < e.maxHealth);
+            if (basicShaderInfo?.program && enemiesWithHealthBars.length > 0) {
+                try {
+                    gl.useProgram(basicShaderInfo.program);
+                    gl.uniformMatrix4fv(basicShaderInfo.uniformLocations.projectionMatrix, false, projectionMatrix);
+                    this.bindQuadBuffers(basicShaderInfo.attribLocations); // Только позиция
+                    // Включаем ТОЛЬКО позицию
+                    if (basicShaderInfo.attribLocations.vertexPosition !== -1) {
+                        gl.enableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
+                        // Выключаем ненужный (текстурные координаты)
+                        if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
+
+                        for (const enemy of enemiesWithHealthBars) {
+                            const displaySize = enemy.getDisplaySize ? enemy.getDisplaySize() : 50; // Берем размер врага
+                            const barWidth = Math.max(10, displaySize * 0.5); // Ширина полоски зависит от размера врага
+                            const barHeight = Math.max(3, displaySize * 0.07); // Высота полоски
+                            const barX = enemy.x; // Центрируем над врагом
+                            const barY = enemy.y - displaySize * 0.2 - barHeight / 2; // Сдвигаем вверх от врага
+                            const healthRatio = enemy.health / enemy.maxHealth;
+                            // Красный фон
+                            this._drawSingleObjectWebGLInternal(basicShaderInfo, barX, barY, barWidth, barHeight, 0, [1.0, 0.0, 0.0, 0.8]);
+                            // Зеленая часть
+                            if (healthRatio > 0) {
+                                const greenBarWidth = barWidth * healthRatio;
+                                const greenBarX = barX - (barWidth / 2) * (1 - healthRatio); // Сдвигаем зеленую часть влево
+                                this._drawSingleObjectWebGLInternal(basicShaderInfo, greenBarX, barY, greenBarWidth, barHeight, 0, [0.0, 1.0, 0.0, 1.0]);
+                            }
+                        }
+                        // Отключаем атрибут после использования
+                        gl.disableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
+                    }
+                } catch(e) { console.error("Renderer: Error drawing health bars:", e); }
+            }
+            // --- КОНЕЦ БЛОКА 5 ---
+
+            // --- БЛОК 6: Отрисовка Анимации Паузы (в FBO, если нужно) ---
             if (isPaused && renderToFBO) {
-                mat4.ortho(this.screenProjectionMatrix, 0, canvasWidth, canvasHeight, 0, -1, 1);
-                // Рыбки
+                mat4.ortho(this.screenProjectionMatrix, 0, canvasWidth, canvasHeight, 0, -1, 1); // Y вниз
+
+                // Рыбки (шейдер texture_uv)
                 if (textureShaderInfo?.program && this.textures.fish && pauseFish?.length > 0) {
-                    try { /* ... код отрисовки рыбок ... */
+                    try {
                         gl.useProgram(textureShaderInfo.program);
                         gl.uniformMatrix4fv(textureShaderInfo.uniformLocations.projectionMatrix, false, this.screenProjectionMatrix);
+                        gl.activeTexture(gl.TEXTURE0);
+                        gl.bindTexture(gl.TEXTURE_2D, this.textures.fish);
+                        gl.uniform1i(textureShaderInfo.uniformLocations.sampler, 0);
+                        gl.uniform2f(textureShaderInfo.uniformLocations.uvOffset, 0.0, 0.0); // Весь спрайт
+                        gl.uniform2f(textureShaderInfo.uniformLocations.uvScale, 1.0, 1.0);  // Весь спрайт
                         this.bindQuadBuffers(textureShaderInfo.attribLocations);
                         if (textureShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(textureShaderInfo.attribLocations.vertexPosition);
                         if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
-                        for (const fish of pauseFish) { const scaleX = fish.speedX < 0 ? -fish.currentVisualSize : fish.currentVisualSize; this._drawSingleTexturedObjectWebGLInternal(textureShaderInfo, this.textures.fish, fish.x, fish.y, scaleX, fish.currentVisualSize, 0); }
+
+                        for (const fish of pauseFish) {
+                            mat4.identity(this.modelViewMatrix);
+                            mat4.translate(this.modelViewMatrix, this.modelViewMatrix, [fish.x, fish.y, 0]);
+                            const scaleX = fish.speedX < 0 ? -fish.currentVisualSize : fish.currentVisualSize;
+                            mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [scaleX, fish.currentVisualSize, 1]);
+                            gl.uniformMatrix4fv(textureShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
+                            gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
+                        }
+
                         if (textureShaderInfo.attribLocations.vertexPosition !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.vertexPosition);
                         if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
+                        gl.bindTexture(gl.TEXTURE_2D, null);
                     } catch (e) { console.error("Renderer: Error drawing fish:", e); }
                 }
-                // Пузырьки
+
+                // Пузырьки (шейдер bubble)
                 if (bubbleShaderInfo?.program && pauseBubbles?.length > 0) {
-                    try { /* ... код отрисовки пузырьков ... */
+                    try {
                         gl.useProgram(bubbleShaderInfo.program);
                         gl.uniformMatrix4fv(bubbleShaderInfo.uniformLocations.projectionMatrix, false, this.screenProjectionMatrix);
-                        this.bindQuadBuffers(bubbleShaderInfo.attribLocations);
+                        this.bindQuadBuffers(bubbleShaderInfo.attribLocations); // Позиция + UV
                         if (bubbleShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(bubbleShaderInfo.attribLocations.vertexPosition);
-                        if (bubbleShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(bubbleShaderInfo.attribLocations.textureCoord);
-                        for (const bubble of pauseBubbles) { this._drawSingleObjectWebGLInternal(bubbleShaderInfo, bubble.x, bubble.y, bubble.currentVisualSize, bubble.currentVisualSize, 0, bubble.colorRGBA); }
+                        if (bubbleShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(bubbleShaderInfo.attribLocations.textureCoord); // Нужен для vUv
+
+                        for (const bubble of pauseBubbles) {
+                            this._drawSingleObjectWebGLInternal(bubbleShaderInfo, bubble.x, bubble.y, bubble.currentVisualSize, bubble.currentVisualSize, 0, bubble.colorRGBA);
+                        }
+
                         if (bubbleShaderInfo.attribLocations.vertexPosition !== -1) gl.disableVertexAttribArray(bubbleShaderInfo.attribLocations.vertexPosition);
                         if (bubbleShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(bubbleShaderInfo.attribLocations.textureCoord);
                     } catch (e) { console.error("Renderer: Error drawing bubbles:", e); }
                 }
-            }
+            } // Конец блока анимации паузы
 
-            // --- Отвязываем первичный FBO после Pass 1 ---
-            if (sceneTargetFBO) {
-                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            }
+            // Отвязываем первичный FBO после Pass 1
+            if (sceneTargetFBO) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
 
             // ==============================================================
             // === PASS 2: ПОСТ-ЭФФЕКТ (РЯБЬ) -> ВТОРИЧНЫЙ FBO (ПОНГ) ========
             // ==============================================================
             if (useRipple) {
                 if (!this.fboPong || !this.fboTexturePong) {
-                    console.error("Renderer: Pong FBO unavailable for ripple effect. Skipping effect.");
+                    console.error("Renderer: Pong FBO unavailable for ripple effect. Skipping.");
                     // finalSourceTexture останется fboTexturePing
                 } else {
                     const effectTargetFBO = this.fboPong;
-                    const effectSourceTexture = this.fboTexturePing; // Читаем из результата Pass 1
-
+                    const effectSourceTexture = this.fboTexturePing;
                     gl.bindFramebuffer(gl.FRAMEBUFFER, effectTargetFBO);
                     gl.viewport(0, 0, this.fboWidth, this.fboHeight);
-                    // Очистка не нужна, FSQ все перекроет
-
                     try {
                         gl.useProgram(rippleShaderInfo.program);
-                        gl.disable(gl.BLEND);
-
-                        // Настройка uniforms ряби
-                        gl.activeTexture(gl.TEXTURE0); // Используем юнит 0 для чтения текстуры сцены
-                        gl.bindTexture(gl.TEXTURE_2D, effectSourceTexture);
+                        gl.disable(gl.BLEND); // Рябь обычно не требует блендинга
+                        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, effectSourceTexture);
                         gl.uniform1i(rippleShaderInfo.uniformLocations.sampler, 0);
 
+                        // Заполнение данных ряби
                         const count = Math.min(activeRipples.length, MAX_RIPPLES);
-                        // ... (заполнение rippleCentersData, rippleStartTimesData) ...
                         for (let i = 0; i < count; i++) { this.rippleCentersData[i * 2 + 0] = activeRipples[i].screenX; this.rippleCentersData[i * 2 + 1] = activeRipples[i].screenY; this.rippleStartTimesData[i] = activeRipples[i].startTime; }
                         for (let i = count; i < MAX_RIPPLES; i++) { this.rippleCentersData[i * 2 + 0] = -1.0; this.rippleCentersData[i * 2 + 1] = -1.0; this.rippleStartTimesData[i] = 0.0; }
 
@@ -1025,15 +1227,14 @@
                         gl.uniform1fv(rippleShaderInfo.uniformLocations.rippleStartTimes, this.rippleStartTimesData);
                         if (rippleShaderInfo.uniformLocations.resolution) { gl.uniform2f(rippleShaderInfo.uniformLocations.resolution, canvasWidth, canvasHeight); }
 
-                        // Матрицы для FSQ
+                        // Матрицы для Fullscreen Quad (FSQ)
                         mat4.ortho(this.tempMatrix, -1, 1, -1, 1, -1, 1);
                         gl.uniformMatrix4fv(rippleShaderInfo.uniformLocations.projectionMatrix, false, this.tempMatrix);
-                        mat4.identity(this.modelViewMatrix);
-                        mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [2.0, 2.0, 1.0]);
+                        mat4.identity(this.modelViewMatrix); mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [2.0, 2.0, 1.0]);
                         gl.uniformMatrix4fv(rippleShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
 
-                        // Рисуем FSQ (Пинг -> Понг с эффектом)
-                        this.bindQuadBuffers(rippleShaderInfo.attribLocations);
+                        // Рисуем FSQ
+                        this.bindQuadBuffers(rippleShaderInfo.attribLocations); // Позиция + UV
                         if (rippleShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(rippleShaderInfo.attribLocations.vertexPosition);
                         if (rippleShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(rippleShaderInfo.attribLocations.textureCoord);
                         gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
@@ -1041,87 +1242,86 @@
                         if (rippleShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(rippleShaderInfo.attribLocations.textureCoord);
 
                         finalSourceTexture = this.fboTexturePong; // Результат теперь в Понг
-
-                    } catch (rippleError) {
-                        console.error("Renderer: Error during Pass 2 (Ripple Effect):", rippleError);
-                        // Оставляем finalSourceTexture = fboTexturePing (результат Pass 1)
-                    } finally {
+                    } catch (rippleError) { console.error("Renderer: Error during Pass 2 (Ripple Effect):", rippleError); }
+                    finally {
                         gl.bindTexture(gl.TEXTURE_2D, null);
                         gl.bindFramebuffer(gl.FRAMEBUFFER, null); // Отвязываем Понг FBO
                     }
                 }
-            }
-            // Если не было ряби, finalSourceTexture остался fboTexturePing (если renderToFBO было true)
+            } // Конец Pass 2
 
             // ==============================================================
             // === PASS 3: ФИНАЛЬНЫЙ ВЫВОД НА ЭКРАН (из FBO) ===============
             // ==============================================================
-            if (finalSourceTexture) { // Только если мы рендерили в FBO в Pass 1
+            if (finalSourceTexture) { // Только если мы рендерили в FBO (Ping или Pong)
                 gl.bindFramebuffer(gl.FRAMEBUFFER, null); // Цель - экран
                 gl.viewport(0, 0, canvasWidth, canvasHeight);
-                // Очистка не нужна, FSQ все перекроет
-
                 try {
-                    gl.useProgram(textureShaderInfo.program); // Простой текстурный шейдер
-                    gl.disable(gl.BLEND);
-
+                    gl.useProgram(textureShaderInfo.program); // Используем texture_uv
+                    gl.disable(gl.BLEND); // Блендинг не нужен для простого копирования
                     gl.activeTexture(gl.TEXTURE0);
                     gl.bindTexture(gl.TEXTURE_2D, finalSourceTexture); // Читаем из Пинг или Понг
                     gl.uniform1i(textureShaderInfo.uniformLocations.sampler, 0);
+                    // Устанавливаем UV для отрисовки всей текстуры FBO
+                    gl.uniform2f(textureShaderInfo.uniformLocations.uvOffset, 0.0, 0.0);
+                    gl.uniform2f(textureShaderInfo.uniformLocations.uvScale, 1.0, 1.0);
 
                     // Матрицы для FSQ
                     mat4.ortho(this.tempMatrix, -1, 1, -1, 1, -1, 1);
                     gl.uniformMatrix4fv(textureShaderInfo.uniformLocations.projectionMatrix, false, this.tempMatrix);
-                    mat4.identity(this.modelViewMatrix);
-                    mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [2.0, 2.0, 1.0]);
+                    mat4.identity(this.modelViewMatrix); mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [2.0, 2.0, 1.0]);
                     gl.uniformMatrix4fv(textureShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
 
-                    // Рисуем FSQ (Пинг/Понг -> Экран)
-                    this.bindQuadBuffers(textureShaderInfo.attribLocations);
+                    // Рисуем FSQ
+                    this.bindQuadBuffers(textureShaderInfo.attribLocations); // Позиция + UV
                     if (textureShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(textureShaderInfo.attribLocations.vertexPosition);
                     if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.enableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
                     gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
                     if (textureShaderInfo.attribLocations.vertexPosition !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.vertexPosition);
                     if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
-
-                } catch (finalPassError) {
-                    console.error("Renderer: Error during Pass 3 (Final Blit):", finalPassError);
-                } finally {
-                    gl.bindTexture(gl.TEXTURE_2D, null);
-                }
-            }
-            // Если finalSourceTexture == null, значит Pass 1 рисовал сразу на экран
+                } catch (finalPassError) { console.error("Renderer: Error during Pass 3 (Final Blit):", finalPassError); }
+                finally { gl.bindTexture(gl.TEXTURE_2D, null); } // Отвязываем текстуру FBO
+            } // Конец Pass 3
 
             // ==============================================================
-            // === PASS 4: ОВЕРЛЕЙ ПАУЗЫ (поверх всего на экран) ===========
+            // === PASS 4: ОВЕРЛЕЙ ПАУЗЫ (поверх всего на экран, шейдер basic) ==
             // ==============================================================
             if (isPaused) {
                 try {
                     gl.bindFramebuffer(gl.FRAMEBUFFER, null); // Убедимся, что цель - экран
                     gl.useProgram(basicShaderInfo.program);
-                    gl.enable(gl.BLEND);
+                    gl.enable(gl.BLEND); // Включаем блендинг для полупрозрачности
                     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-                    const overlayColor = [0.1, 0.1, 0.15, 0.4];
+                    const overlayColor = [0.1, 0.1, 0.15, 0.4]; // Полупрозрачный темный цвет
+
                     // Матрицы для FSQ
                     mat4.ortho(this.tempMatrix, -1, 1, -1, 1, -1, 1);
                     gl.uniformMatrix4fv(basicShaderInfo.uniformLocations.projectionMatrix, false, this.tempMatrix);
-                    mat4.identity(this.modelViewMatrix);
-                    mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [2.0, 2.0, 1.0]);
+                    mat4.identity(this.modelViewMatrix); mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [2.0, 2.0, 1.0]);
                     gl.uniformMatrix4fv(basicShaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
                     gl.uniform4fv(basicShaderInfo.uniformLocations.color, overlayColor);
-                    // Рисуем FSQ оверлей
-                    this.bindQuadBuffers(basicShaderInfo.attribLocations);
-                    if (basicShaderInfo.attribLocations.vertexPosition !== -1) gl.enableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
-                    gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
-                    if (basicShaderInfo.attribLocations.vertexPosition !== -1) gl.disableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
-                } catch (overlayError) { console.error("Renderer: Error during Overlay Pass:", overlayError); }
-            }
 
-            // Финальная проверка ошибок GL
-            const err = gl.getError();
-            if (err !== gl.NO_ERROR) {
-                console.error(`Renderer: WebGL Error at VERY end of drawScene: ${this.glErrorToString(err)}`);
-            }
+                    // Рисуем FSQ оверлей
+                    this.bindQuadBuffers(basicShaderInfo.attribLocations); // Только позиция
+                    // Включаем ТОЛЬКО позицию
+                    if (basicShaderInfo.attribLocations.vertexPosition !== -1) {
+                        gl.enableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
+                        // Выключаем ненужный
+                        if (textureShaderInfo.attribLocations.textureCoord !== -1) gl.disableVertexAttribArray(textureShaderInfo.attribLocations.textureCoord);
+
+                        gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
+                        // Отключаем атрибут
+                        gl.disableVertexAttribArray(basicShaderInfo.attribLocations.vertexPosition);
+                    }
+                } catch (overlayError) { console.error("Renderer: Error during Overlay Pass:", overlayError); }
+            } // Конец Pass 4
+
+            // --- Финальная проверка ошибок GL ---
+            // Закомментировано для производительности, раскомментировать при отладке
+            // const err = gl.getError();
+            // if (err !== gl.NO_ERROR) {
+            //    console.error(`Renderer: WebGL Error at VERY end of drawScene: ${this.glErrorToString(err)}`);
+            // }
 
         } // --- Конец drawScene ---
 
@@ -1133,68 +1333,59 @@
          */
         bindQuadBuffers(attribLocations) {
             const gl = this.gl;
-            if (!this.buffers.quadVertex || !this.buffers.quadIndex) {
-                console.error("Renderer: Quad buffers not initialized!"); return;
-            }
-            if (!attribLocations || typeof attribLocations.vertexPosition === 'undefined') { // Проверяем хотя бы позицию
-                console.error("Renderer: Attribute locations missing or invalid for bindQuadBuffers!"); return;
-            }
+            if (!this.buffers.quadVertex || !this.buffers.quadIndex) { console.error("Renderer: Quad buffers not initialized!"); return; }
+            if (!attribLocations) { console.warn("Renderer: Attribute locations missing for bindQuadBuffers!"); return; }
 
             gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers.quadVertex);
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.buffers.quadIndex);
 
-            const stride = (2 + 2) * Float32Array.BYTES_PER_ELEMENT; // 2 float для pos, 2 float для uv
+            const stride = (2 + 2) * Float32Array.BYTES_PER_ELEMENT; // X, Y, U, V
             const posOffset = 0;
             const texOffset = 2 * Float32Array.BYTES_PER_ELEMENT;
 
-            // Настраиваем указатель для позиции вершины (обычно всегда есть)
-            if (attribLocations.vertexPosition !== -1 && attribLocations.vertexPosition !== null) {
-                gl.vertexAttribPointer(
-                    attribLocations.vertexPosition, // location
-                    2, // size (X, Y)
-                    gl.FLOAT, // type
-                    false, // normalized
-                    stride, // stride (байт между вершинами)
-                    posOffset // offset (смещение внутри вершины)
-                );
+            // Атрибут Позиции (aVertexPosition) - Должен быть всегда
+            const posLoc = attribLocations.vertexPosition;
+            if (posLoc !== -1 && posLoc !== null && posLoc !== undefined) {
+                gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, stride, posOffset);
+            } else {
+                // Это странно, если позиция не найдена
+                console.warn("bindQuadBuffers: vertexPosition location is invalid!");
             }
 
-            // Настраиваем указатель для текстурных координат (если они есть в шейдере)
-            // Проверяем и на -1, и на null, и на undefined для надежности
-            if (typeof attribLocations.textureCoord !== 'undefined' && attribLocations.textureCoord !== -1 && attribLocations.textureCoord !== null) {
-                gl.vertexAttribPointer(
-                    attribLocations.textureCoord, // location
-                    2, // size (U, V)
-                    gl.FLOAT, // type
-                    false, // normalized
-                    stride, // stride
-                    texOffset // offset
-                );
+
+            // Атрибут Текстурных Координат (aTextureCoord) - Только если он есть в locations
+            const texLoc = attribLocations.textureCoord;
+            if (texLoc !== -1 && texLoc !== null && texLoc !== undefined) {
+                gl.vertexAttribPointer(texLoc, 2, gl.FLOAT, false, stride, texOffset);
             }
+            // Если texLoc не найден, мы его просто не настраиваем.
+            // Шейдер, который его не использует (basic), не будет пытаться его читать.
+            // Шейдер, который его использует (texture_uv), должен иметь валидный texLoc.
         }
+
 
         /**
          * Внутренний вспомогательный метод для отрисовки одного объекта с использованием basic шейдера (цвет).
          */
         _drawSingleObjectWebGLInternal(shaderInfo, x, y, width, height, rotationAngle, colorRGBA) {
             const gl = this.gl;
-            // Проверяем только необходимые для этого метода locations
+            // Проверяем необходимые униформы для этого шейдера
             if (!shaderInfo?.program || shaderInfo.uniformLocations?.modelViewMatrix === null || shaderInfo.uniformLocations?.color === null) {
-                // console.warn("Renderer drawSingleObj: Missing required locations (modelViewMatrix or color).");
-                return;
+                // console.warn("_drawSingleObjectWebGLInternal: Missing locations or program."); // Можно раскомментировать для отладки
+                return; // Не рисуем, если чего-то не хватает
             }
-            // Не используем useProgram здесь, предполагаем, что он вызван до цикла
-
+            // Матрица ModelView
             mat4.identity(this.modelViewMatrix);
             mat4.translate(this.modelViewMatrix, this.modelViewMatrix, [x, y, 0]);
             if (rotationAngle) mat4.rotateZ(this.modelViewMatrix, this.modelViewMatrix, rotationAngle);
             mat4.scale(this.modelViewMatrix, this.modelViewMatrix, [width, height, 1]);
-
+            // Установка униформ
             gl.uniformMatrix4fv(shaderInfo.uniformLocations.modelViewMatrix, false, this.modelViewMatrix);
             gl.uniform4fv(shaderInfo.uniformLocations.color, colorRGBA);
-
+            // Отрисовка
             gl.drawElements(gl.TRIANGLES, QUAD_INDICES.length, gl.UNSIGNED_SHORT, 0);
         }
+
 
         /**
          * Внутренний вспомогательный метод для отрисовки одного объекта с использованием texture шейдера.
